@@ -13,6 +13,6 @@ nh_run() {
       if grep -q -- '-M' "$NH_TMP/command"; then
         nh_note 'Fallback: one 1500-byte IPv4 DF probe, NOT a path-MTU search.'
         nh_cmd ping -4 -n -c 1 -W 2 -M do -s 1472 "$NH_TARGET"
-      else nh_note '[tracepath unavailable and ping has no confirmed DF option]'; NH_BROKEN=1; fi
+      else nh_note '[needs tracepath, from the package iputils-tracepath]'; NH_BROKEN=1; fi
     else nh_note '[tracepath required for this IPv6 MTU check]'; NH_BROKEN=1; fi
 }

@@ -9,7 +9,7 @@ nh_defaults() {
     NH_TIMEOUT=10 NH_PORT=443 NH_URL=https://example.com/ NH_CONNECT_IP=
     NH_TLS_ENDPOINT=1.1.1.1:853 NH_TLS_NAME=cloudflare-dns.com NH_CLIENT=
     NH_OUTPUT= NH_ENTRIES=0 NH_CONFIG= NH_CONFIG_EXPLICIT=0 NH_PROTOCOL=icmp
-    NH_TARGET_SET=0 NH_RESOLVER_SET=0
+    NH_TARGET_SET=0 NH_RESOLVER_SET=0 NH_QUIET=0
 }
 nh_value() {
     key=$1 value=$2
@@ -153,21 +153,26 @@ nh_cmd() {
         [ "$remaining" -gt 0 ] || { nh_note '[observation window ended]'; return 124; }
         [ "$remaining" -ge "$NH_TIMEOUT" ] || NH_TIMEOUT=$remaining
     fi
-    nh_print_command "$@"
+    # Lookups that only feed a check run quietly; 29 shows the full WAN status.
+    [ "$NH_QUIET" = 1 ] && [ "$NH_PLAN" = 0 ] || nh_print_command "$@"
     [ "$NH_PLAN" = 0 ] || return 0
     if ! command -v "$1" >/dev/null 2>&1; then
         nh_note "[command unavailable: $1]"; NH_BROKEN=1; return 127
     fi
     nh_bounded "$NH_TIMEOUT" "$NH_TMP/command" "$@"
-    nh_filter < "$NH_TMP/command"
+    [ "$NH_QUIET" = 1 ] || nh_filter < "$NH_TMP/command"
     [ "$NH_RC" -ne 0 ] || return 0
     # A network that does not answer is a finding. Only a check that could not
     # collect its evidence is incomplete.
     case "$*" in
         ping\ *|drill\ *|nslookup\ *|nc\ *|curl\ *|openssl\ *|mtr\ *|tracepath\ *) outcome=network;;
-        pidof\ *|jsonfilter\ *|'ip -'[46]' route get '*) outcome=finding;;
+        pidof\ *|jsonfilter\ *|uci\ *|'ip -'[46]' route get '*) outcome=finding;;
         *) outcome=broken;;
     esac
+    if [ "$NH_QUIET" = 1 ]; then
+        [ "$outcome" = broken ] || return "$NH_RC"
+        nh_print_command "$@"; nh_filter < "$NH_TMP/command"
+    fi
     case "$outcome:$NH_RC" in
         network:124) nh_note "[no answer: stopped after ${NH_TIMEOUT}s]";;
         *:124) nh_note "[stopped after ${NH_TIMEOUT}s; output above may be cut short]"; NH_BROKEN=1;;
@@ -189,6 +194,7 @@ nh_capture() {
     if [ "$NH_PLAN" = 0 ] && [ "$NH_CAPTURE_RC" = 0 ]; then NH_DATA=$(cat "$NH_TMP/command"); else NH_DATA=; fi
     return "$NH_CAPTURE_RC"
 }
+nh_quiet() { NH_QUIET=1; nh_capture "$@"; NH_QUIET=0; return "$NH_CAPTURE_RC"; }
 nh_optional() {
     if [ "$NH_PLAN" = 1 ] || command -v "$1" >/dev/null 2>&1; then nh_cmd "$@"; else nh_note "[optional command unavailable: $1]"; fi
 }
@@ -200,15 +206,15 @@ nh_wan() {
         return 0
     fi
     NH_DEV=$NH_INTERFACE NH_PHY=$NH_PHYSICAL
-    nh_capture ubus call "network.interface.$NH_WAN" status
+    nh_quiet ubus call "network.interface.$NH_WAN" status
     if [ "$NH_CAPTURE_RC" = 0 ]; then
         printf '%s\n' "$NH_DATA" > "$NH_TMP/wan.json"
         if [ -z "$NH_DEV" ]; then
-            nh_capture jsonfilter -i "$NH_TMP/wan.json" -e '@.l3_device'
+            nh_quiet jsonfilter -i "$NH_TMP/wan.json" -e '@.l3_device'
             NH_DEV=$NH_DATA
         fi
         if [ -z "$NH_PHY" ]; then
-            nh_capture jsonfilter -i "$NH_TMP/wan.json" -e '@.device'
+            nh_quiet jsonfilter -i "$NH_TMP/wan.json" -e '@.device'
             NH_PHY=$NH_DATA
         fi
     fi
@@ -239,6 +245,14 @@ nh_dns() {
         nh_cmd nslookup "$domain" "$server"
     else nh_note '[drill required for this DNS port/transport]'; NH_BROKEN=1; fi
 }
+# With AdGuard Home on port 53, OpenWrt's own dnsmasq usually moves to another port.
+nh_find_secondary() {
+    [ -z "$NH_SECONDARY" ] && [ "$NH_PLAN" = 0 ] || return 0
+    nh_quiet uci -q get 'dhcp.@dnsmasq[0].port'
+    case "$NH_DATA" in ''|0|53|*[!0-9]*) return 0;; esac
+    NH_SECONDARY=127.0.0.1 NH_SECONDARY_PORT=$NH_DATA
+    nh_note "[found dnsmasq on port $NH_DATA in the router's settings]"
+}
 nh_log_match() {
     source=$1 pattern=$2
     nh_print_command "$source"
@@ -258,7 +272,7 @@ nh_log_match() {
 nh_execute() {
     . "$(nh_find "$1")"
     printf '\n=== %s %s ===\n' "$NH_ID" "$NH_NAME"
-    NH_BROKEN=0 NH_CHILD= NH_GUARD= NH_DEV= NH_PHY= NH_DEADLINE=
+    NH_BROKEN=0 NH_QUIET=0 NH_CHILD= NH_GUARD= NH_DEV= NH_PHY= NH_DEADLINE=
     if [ "$NH_PLAN" = 0 ]; then
         NH_TMP=$(mktemp -d "${TMPDIR:-/tmp}/nethelp.XXXXXX") || exit 3
         trap 'rm -rf "$NH_TMP"' EXIT
@@ -306,11 +320,11 @@ nh_batch() {
 nh_sample_counters() {
     dev=$1 destination=$2
     : > "$destination"
-    nh_capture date +%s; printf 'time %s\n' "$NH_DATA" >> "$destination"
-    nh_capture cat /proc/sys/kernel/random/boot_id; printf 'boot %s\n' "$NH_DATA" >> "$destination"
-    nh_capture cat "/sys/class/net/$dev/ifindex"; printf 'ifindex %s\n' "$NH_DATA" >> "$destination"
+    nh_quiet date +%s; printf 'time %s\n' "$NH_DATA" >> "$destination"
+    nh_quiet cat /proc/sys/kernel/random/boot_id; printf 'boot %s\n' "$NH_DATA" >> "$destination"
+    nh_quiet cat "/sys/class/net/$dev/ifindex"; printf 'ifindex %s\n' "$NH_DATA" >> "$destination"
     for metric in rx_bytes tx_bytes rx_packets tx_packets rx_errors tx_errors rx_dropped tx_dropped; do
-        nh_capture cat "/sys/class/net/$dev/statistics/$metric"
+        nh_quiet cat "/sys/class/net/$dev/statistics/$metric"
         case "$NH_DATA" in ''|*[!0-9]*) nh_note "[invalid sample: $metric]"; NH_BROKEN=1; return 1;; esac
         printf '%s %s\n' "$metric" "$NH_DATA" >> "$destination"
     done

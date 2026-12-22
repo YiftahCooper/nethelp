@@ -6,7 +6,7 @@ Nethelp is a small, read-only collection of outage diagnostics. Choose a check, 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.0.0-rc2 — release candidate.** Its tests simulate a WAN without an address, a DNS server that never answers, and an OpenWrt upgrade, using stand-in tools on a development computer. This version has not yet been run on OpenWrt itself.
+Version: **3.0.0-rc2 — release candidate.** Tested on OpenWrt 25.12.6 in an isolated copy with a simulated provider: an unplugged WAN, no address, dead DNS, a provider that forwards nothing, a blocked HTTPS port, and an upgrade using OpenWrt's own tool. Hardware-specific checks (USB adapter, temperature, power) can only be proven on a real router.
 
 License: [GNU GPLv3](LICENSE), preserving the license selected for the repository.
 
@@ -115,7 +115,7 @@ nethelp 7 8 --target 9.9.9.9
 nethelp 7 --family 6
 nethelp 13 --family 6 --resolver ::1 --type AAAA
 
-# A separate local DNS backend is optional and must be selected:
+# A second local DNS server that is not in the dnsmasq settings:
 nethelp 14 16 --secondary 127.0.0.1 --secondary-port 54
 
 # DNS query and protocol comparison:
@@ -147,7 +147,7 @@ Precedence: **CLI override → local config → runtime device discovery → doc
 
 Defaults: logical WAN **wan**; L3/physical devices discovered from its ubus status; public target **1.1.1.1** (IPv6: **2606:4700:4700::1111**); primary resolver **127.0.0.1:53** (IPv6: **[::1]:53**); question **example.com A**; HTTPS **https://example.com/**; DoT **1.1.1.1:853**, certificate name **cloudflare-dns.com**. These public control endpoints are not your private topology.
 
-A secondary resolver is disabled until specified. Its default port is 54 if enabled. The selected WAN is not inferred from every VPN/default route: choose --wan for another logical uplink. Gateway ping shows the route actually selected for the target; that may be a VPN rather than the named WAN. Device overrides do not rewrite routing. --interface binds ping and selects device-oriented checks; other protocols use existing system routing unless their displayed command says otherwise.
+Checks 14 and 16 look for a second resolver in the router's own dnsmasq settings: if dnsmasq uses a port other than 53, they ask it there. **--secondary** and **--secondary-port** override that. The selected WAN is not inferred from every VPN/default route: choose --wan for another logical uplink. Gateway ping shows the route actually selected for the target; that may be a VPN rather than the named WAN. Device overrides do not rewrite routing. --interface binds ping and selects device-oriented checks; other protocols use existing system routing unless their displayed command says otherwise.
 
 **--count** 1–20 (default 3), **--timeout** 1–60 seconds per command (default 10; ping, mtr and curl get longer when their own settings need it), **--interval** 1–60 seconds (default 5), **--seconds** 1–300 seconds for the watch (default 30). A multi-command diagnostic can take longer than one timeout. The watch bounds its own observation window using monotonic uptime; process cleanup may add up to two seconds.
 
@@ -192,7 +192,7 @@ A chatbot cannot automatically know a private/local tool or necessarily browse G
 
 Runtime: **POSIX sh/BusyBox ash** and standard OpenWrt utilities. No Python, Node, web UI or background daemon is needed on the router.
 
-Optional tools are used by individual checks: **ubus/jsonfilter**, **ip**, **ethtool**, **lsusb**, **drill**, **curl**, **openssl**, **mtr**, **tracepath**, **nft**, **conntrack**, **tc**, and **vnstat**. **netcat-openbsd** supplies the confirmed **nc -z** TCP probe; a BusyBox nc without that option is labelled unsupported. Thermal and Raspberry Pi power tools are optional. Missing optional tools do not prevent help or unrelated checks.
+Optional tools are used by individual checks: **ubus/jsonfilter**, **ip**, **ethtool**, **lsusb**, **drill**, **curl**, **openssl**, **mtr**, **tracepath**, **nft**, **conntrack**, **tc**, and **vnstat**. Thermal and Raspberry Pi power tools are optional. Missing optional tools do not prevent help or unrelated checks.
 
 Do not install a huge bundle blindly. Use the check you need, inspect its missing-tool message, then install the corresponding package for your exact OpenWrt release. Package names/availability differ across versions; this candidate does not transact packages.
 

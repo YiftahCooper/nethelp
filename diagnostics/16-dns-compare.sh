@@ -8,6 +8,7 @@ NH_LIMIT='Firewall interception can redirect external DNS. Different cached answ
 nh_run() {
     nh_cmd nslookup "$NH_DOMAIN"
     nh_dns "$NH_RESOLVER" "$NH_DNS_PORT"
+    nh_find_secondary
     [ -z "$NH_SECONDARY" ] || nh_dns "$NH_SECONDARY" "$NH_SECONDARY_PORT"
     nh_note 'Public comparison destination (may be intercepted locally):'
     nh_dns "$NH_TARGET" 53

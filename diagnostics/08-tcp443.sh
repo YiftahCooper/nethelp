@@ -14,12 +14,13 @@ nh_run() {
                 nh_note '[tcp443 requires a numeric IPv4 or IPv6 target]'; NH_BROKEN=1; return
             fi;;
     esac
-    if [ "$NH_PLAN" = 0 ]; then
-      nh_cmd nc -h
-      if ! grep -Eq -- '(^|[[:space:]])-z|[-[][^]]*z' "$NH_TMP/command"; then
-        nh_note '[nc lacks confirmed -z support; use netcat-openbsd for a no-payload TCP probe]'
-        NH_BROKEN=1; return
-      fi
-    fi
-    nh_cmd nc "-$NH_FAMILY" -z -v -w 3 "$NH_TARGET" "$NH_PORT"
+    host=$NH_TARGET
+    case "$host" in *:*) host="[$host]";; esac
+    # BusyBox nc cannot test a port without holding the connection open. curl can:
+    # a TCP connection happened if it recorded a connect time, whatever came next.
+    nh_cmd curl -q --noproxy '*' -k --connect-timeout 4 --max-time 5 --silent --output /dev/null --write-out 'connect_seconds=%{time_connect}\n' "https://$host:$NH_PORT/"
+    [ "$NH_PLAN" = 0 ] || return
+    case "$NH_RC" in 126|127) return;; esac
+    if grep -q '^connect_seconds=.*[1-9]' "$NH_TMP/command"; then nh_note "tcp=connected to $NH_TARGET port $NH_PORT"
+    else nh_note "tcp=no connection to $NH_TARGET port $NH_PORT"; fi
 }

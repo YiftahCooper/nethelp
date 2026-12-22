@@ -192,6 +192,30 @@ nh_cmd cat "$3"
             self.assertIn("WAN 'wan' is not up", r.stdout)
             self.assertNotIn('set --wan', r.stdout)
 
+    def test_tcp_check_reports_a_connection_even_when_tls_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            for seconds, code, expected in [('0.012', 35, 'tcp=connected to 192.0.2.7 port 443'),
+                                            ('0.000000', 28, 'tcp=no connection to 192.0.2.7 port 443')]:
+                env = self.tools(d, curl=f'echo connect_seconds={seconds}; exit {code}')
+                r = run('8', '--target', '192.0.2.7', env=env)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn(expected, r.stdout)
+
+    def test_second_resolver_is_found_in_router_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = self.tools(d, uci='echo 5353', drill='echo "asked $*"')
+            r = run('14', env=env)
+            self.assertIn('asked -4 -p 5353 @127.0.0.1', r.stdout)
+
+    def test_background_lookups_stay_out_of_the_way_unless_they_fail(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = self.tools(d, ubus='echo RAW-STATUS', jsonfilter='echo wan-nic', ethtool='echo ok')
+            self.assertNotIn('RAW-STATUS', run('4', env=env).stdout)
+            env = self.tools(d, ubus='echo ubus-problem; exit 4')
+            r = run('4', env=env)
+            self.assertIn('ubus-problem', r.stdout)
+            self.assertEqual(r.returncode, 3)
+
     def test_unanswered_probe_is_a_finding_and_needs_no_timeout_command(self):
         with tempfile.TemporaryDirectory() as d:
             env = self.tools(d, drill='exec sleep 30', timeout='echo unsupported; exit 9')
