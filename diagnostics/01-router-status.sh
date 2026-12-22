@@ -1,4 +1,3 @@
-# 1: router-status. Help is local metadata; sourcing this file runs no checks.
 NH_ID=1
 NH_NAME='router-status'
 NH_SUMMARY='System time, uptime, resources, power and temperature.'
@@ -10,10 +9,11 @@ nh_run() {
     nh_cmd uptime
     nh_optional ubus call system board
     nh_cmd cat /proc/sys/kernel/random/boot_id
-    nh_cmd cat /proc/meminfo
+    nh_cmd free
     nh_cmd df -h
-    nh_cmd mount
-    nh_cmd ps
+    nh_cmd top -b -n 1
+    nh_note 'Read-only file systems (squashfs at /rom is normal):'
+    nh_cmd awk '$1 ~ /^\/dev/ && $4 ~ /(^|,)ro(,|$)/' /proc/mounts
     nh_optional vcgencmd get_throttled
     if [ "$NH_PLAN" = 1 ]; then nh_cmd cat '<available-thermal-zone>/temp'
     else
@@ -24,5 +24,4 @@ nh_run() {
       done
       [ "$found" = 1 ] || nh_note '[temperature sensors unavailable]'
     fi
-    nh_log_match logread 'ntp.*(sync|step|error|fail)|clock.*(step|change)|time.*sync'
 }

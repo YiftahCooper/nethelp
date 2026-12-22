@@ -1,4 +1,3 @@
-# 7: public-ping. Help is local metadata; sourcing this file runs no checks.
 NH_ID=7
 NH_NAME='public-ping'
 NH_SUMMARY='Bounded ICMP reachability to a chosen target.'

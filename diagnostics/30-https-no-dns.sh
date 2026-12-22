@@ -1,4 +1,3 @@
-# 30: https-no-dns. Help is local metadata; sourcing this file runs no checks.
 NH_ID=30
 NH_NAME='https-no-dns'
 NH_SUMMARY='Verified HTTPS using a supplied host-to-IP mapping.'

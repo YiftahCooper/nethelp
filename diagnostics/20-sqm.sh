@@ -1,4 +1,3 @@
-# 20: sqm. Help is local metadata; sourcing this file runs no checks.
 NH_ID=20
 NH_NAME='sqm'
 NH_SUMMARY='Configured SQM instances and all active queueing disciplines.'

@@ -1,4 +1,3 @@
-# 33: client-path. Help is local metadata; sourcing this file runs no checks.
 NH_ID=33
 NH_NAME='client-path'
 NH_SUMMARY='Router-side routing and neighbour evidence for one explicit client.'

@@ -1,4 +1,3 @@
-# 17: upstream-tls. Help is local metadata; sourcing this file runs no checks.
 NH_ID=17
 NH_NAME='upstream-tls'
 NH_SUMMARY='Strict certificate-verified TLS to a DNS-over-TLS endpoint.'

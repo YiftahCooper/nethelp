@@ -8,95 +8,86 @@ Nethelp is a numbered set of read-only network checks for an OpenWrt router. It 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.0.0-rc2 — release candidate.** Tested on OpenWrt 25.12.6 in an isolated copy with a simulated provider: an unplugged WAN, no address, dead DNS, a provider that forwards nothing, a blocked HTTPS port, and an upgrade using OpenWrt's own tool. Hardware-specific checks (USB adapter, temperature, power) can only be proven on a real router.
+Version: **3.1.0.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
 
-License: [GNU GPLv3](LICENSE), preserving the license selected for the repository.
+License: [GNU GPLv3](LICENSE).
 
 ## For AI agents
 
 The person you are helping has SSH access to the router and may only have a phone connection.
 
-- Ask for checks by number in one command, for example **nethelp 29 6 7 8 13**. Pick from [Choosing checks](#choosing-checks-during-an-outage) or the [full list](#diagnostic-reference), and ask for the output to be pasted back in full.
-- Prefer a numbered check to dictating shell commands. The [options](#useful-customization) change targets, interfaces, resolvers and counts.
+- Ask for one command, for example **nethelp copy down** or **nethelp copy 29 6 7**. It runs the checks and puts the output on their computer's clipboard, so they only paste it to you. Without **copy** it is just printed.
+- Pick from the [groups](#groups) or the [full list](#diagnostic-reference). Prefer a numbered check to dictating shell commands. The [options](#options) change targets, interfaces, resolvers and counts.
+- **Check 34** is a good first look if the person ran **nethelp save** on a good day: it shows key facts now beside the saved ones.
 - **nethelp --commands 7 13** shows what a check would run, without running it. The linked source files are exact.
-- Nothing here changes the router. If a repair is needed, propose it to the person separately.
+- Checks never change the router's network. If a repair is needed, propose it to the person separately.
 - Read [Understanding the output](#understanding-the-output) first: some lines describe the collection, not the network.
-- Do not assume the router provides the Wi-Fi. If a separate access point does, these checks cannot see its radio.
+- Do not assume the router provides the Wi-Fi. If a separate access point does, check 35 shows whether it is reachable, but not its radio.
 
-If the agent cannot open this page, run **nethelp help** and paste what it prints. That list is stored on the router and works without Internet.
+If the agent cannot open this page, run **nethelp copy help** and paste. That list is stored on the router and works without Internet.
 
-## Start with three commands
+## On a good day
 
 ~~~sh
-nethelp help 29 6 7 13
-nethelp 29 6 7 13
-nethelp 26 29 6 7 13
+nethelp save
+nethelp set access-point 192.0.2.2
 ~~~
 
-The first explains the checks without running them. The second runs WAN status, gateway ping, public-IP ping and local DNS. The third saves that same selection in a private report and prints its location.
+**save** remembers how things look when they work: link speed, gateway, DNS servers, response times and more. Run it again after you change your setup. It refuses to save while the Internet is down. **set** remembers any option from the list below, here the address of a separate Wi-Fi access point. Both are kept through OpenWrt upgrades, in **/etc/nethelp/** and **/etc/nethelp.conf**.
 
-Or run **nethelp** for the flat interactive menu. After a check, only a small prompt appears. Your output stays above it: no screen clearing, repeated full menu or automatic pager.
+## Groups
 
-## Choosing checks during an outage
-
-| What you observe | Useful starting selection | What you are separating |
+| Group | Checks | Use it when |
 |---|---|---|
-| Everything is down | 29 6 7 13 | WAN acquisition, first hop, public reachability, DNS |
-| A link is missing or repeatedly disconnects | 2 4 5 22 | Interface mapping, driver/link/USB state, counters, events |
-| IP connectivity works but names fail | 12 13 16 31 | Local listener, resolver, alternate paths, UDP versus TCP |
-| DNS works but HTTPS does not | 8 9 17 | TCP, HTTPS and encrypted DNS transport |
-| Suspected DNS failure prevents HTTPS tests | 9 30 | Normal HTTPS versus a known host/IP mapping |
-| The router has Internet, one client does not | 33 18 | Client-specific router context and forwarding rules |
-| Slow or intermittent Internet | 10 20 21 32 | Path loss, queues, growing errors, timestamped observations |
-| Unexpected reboot or severe slowdown | 1 25 | Resources/power/current boot and retained crash evidence |
-| Want to keep evidence for a chatbot or ISP | 26 plus your chosen numbers | Full selected output in a private text report |
+| **down** | 29 4 6 7 8 13 | There is no Internet at all. |
+| **dns** | 12 13 14 16 40 38 | IP addresses work but names do not. |
+| **slow** | 5 10 19 20 21 32 | It is slow or drops out. Takes about a minute. |
+| **wifi** | 35 36 | Wi-Fi or devices at home have trouble. |
+| **restart** | 1 25 37 39 | After a restart, a crash or a change. |
 
-**Do not mistake a failed ping for proof of an ISP fault.** If a numeric TCP connection and verified HTTPS work while ping fails, ICMP may simply be filtered. Conversely, a DHCP lease proves address acquisition—not working Internet forwarding.
+Other useful selections: **9 30** compares HTTPS with and without DNS, **33 18** follows one device through the router, **11** tests large packets, and **2 3** list interfaces and routes.
 
-## Selection and help
+A failed ping does not prove a fault at the provider: some networks ignore ping. Check 8 or 9 working while 7 fails points to that. An address from the provider does not prove that the provider forwards traffic.
+
+## Using it
 
 ~~~sh
-nethelp 1 2
-nethelp 1,2
-nethelp 1, 2
-nethelp router-status interfaces
-
-nethelp help 7
-nethelp -h 7
-nethelp 7 -h
-nethelp help 6 7 13
-
-nethelp --commands 7 13
-nethelp --parallel 7 13
+nethelp                      # list everything, then ask what to run
+nethelp down                 # a group
+nethelp 29 6 7               # numbers, names or both; commas are fine
+nethelp copy 29 6 7          # run and copy the output to your computer
+nethelp help 7               # explain without running (also: -h 7, 7 -h)
+nethelp 26 29 6 7            # save a report in a private file
+nethelp 7 --output /tmp/a.txt
+nethelp update               # install the newest version from this repository
+nethelp version
 ~~~
 
-- Numbers and names can be mixed. Duplicate selections run once. A typo rejects the **entire** selection before any diagnostic runs.
-- **help**, **-h** and **--help** all explain only. They do not contact the router/network, read a private config or execute diagnostics. There is no -why option.
-- **--commands** shows recipes, using labelled placeholders for values only runtime discovery can supply. It does not prove those commands are supported on this machine.
-- Execution is sequential by default. **--parallel** runs at most two diagnostics concurrently and prints complete result groups in selection order. Counter sampling, the watch and saved reports use sequential execution to avoid contaminating observations.
-- In the menu enter numbers/names, **help 7**, **menu** to redisplay the list, or **q** to quit. Direct command-line selections exit when finished.
-- Without a terminal or a selection, Nethelp prints help and exits; it will not hang waiting for input.
+- A typo rejects the whole selection before anything runs. Repeated numbers run once.
+- At the prompt, type the same words, for example **copy 6 7** or **help 7**. Ctrl+C stops a running check and returns to the prompt.
+- **copy** needs a terminal that accepts OSC 52, such as Windows Terminal, iTerm2 or kitty, and a normal SSH login. If nothing pastes, select the text by hand.
+- **--parallel** runs two checks at a time. Checks 21 and 32 measure over time and always run alone.
 
 ## Diagnostic reference
 
-Every entry has its own source file. Each contains its purpose, when to use it, what to look for, limitations, and the commands themselves. Shared mechanics are in [lib/common.sh](lib/common.sh).
+Each file holds one check: its explanation and its exact commands.
 
-| # | Diagnostic and source | What it checks |
+| # | Check and source | What it checks |
 |---|---|---|
 | 1 | [router-status](diagnostics/01-router-status.sh) | System time, uptime, resources, power and temperature. |
 | 2 | [interfaces](diagnostics/02-interfaces.sh) | Logical interfaces, link state, addresses, bridges and VLANs. |
 | 3 | [routes-neighbours](diagnostics/03-routes-neighbours.sh) | IPv4/IPv6 routes, policy rules and neighbours. |
-| 4 | [rtl8156b](diagnostics/04-rtl8156b.sh) | WAN driver, negotiated Ethernet link and USB topology. |
+| 4 | [wan-link](diagnostics/04-wan-link.sh) | WAN driver, negotiated Ethernet link and USB topology. |
 | 5 | [wan-errors](diagnostics/05-wan-errors.sh) | WAN counters, receive processing and CPU steering state. |
 | 6 | [gateway-ping](diagnostics/06-gateway-ping.sh) | Selected next-hop neighbour state and a bounded ping. |
 | 7 | [public-ping](diagnostics/07-public-ping.sh) | Bounded ICMP reachability to a chosen target. |
 | 8 | [tcp443](diagnostics/08-tcp443.sh) | A TCP connection without DNS, TLS or HTTP. |
 | 9 | [https-timing](diagnostics/09-https-timing.sh) | Verified HTTPS with DNS, TCP, TLS and response timings. |
 | 10 | [mtr](diagnostics/10-mtr.sh) | A finite hop-by-hop path report. |
-| 11 | [mtu-path](diagnostics/11-mtu-path.sh) | Path-MTU discovery, with a clearly labelled DF fallback. |
+| 11 | [mtu-path](diagnostics/11-mtu-path.sh) | Whether full-size packets get through, or only small ones. |
 | 12 | [dns-listeners](diagnostics/12-dns-listeners.sh) | TCP and UDP listeners plus local DNS processes. |
-| 13 | [adguard-query](diagnostics/13-adguard-query.sh) | A question to the configured primary DNS resolver. |
-| 14 | [dnsmasq-query](diagnostics/14-dnsmasq-query.sh) | The same question to an explicitly selected secondary resolver. |
+| 13 | [local-dns](diagnostics/13-local-dns.sh) | A question to the configured primary DNS resolver. |
+| 14 | [second-dns](diagnostics/14-second-dns.sh) | The same question to an explicitly selected secondary resolver. |
 | 15 | [dnssec](diagnostics/15-dnssec.sh) | Valid and deliberately bogus signed DNS responses. |
 | 16 | [dns-compare](diagnostics/16-dns-compare.sh) | The same DNS question through system, local, ISP and public paths. |
 | 17 | [upstream-tls](diagnostics/17-upstream-tls.sh) | Strict certificate-verified TLS to a DNS-over-TLS endpoint. |
@@ -108,7 +99,7 @@ Every entry has its own source file. Each contains its purpose, when to use it, 
 | 23 | [dns-log](diagnostics/23-dns-log.sh) | Retained DNS service errors, not browsing query history. |
 | 24 | [firewall-log](diagnostics/24-firewall-log.sh) | Already-recorded firewall drops and firewall service errors. |
 | 25 | [reboot-log](diagnostics/25-reboot-log.sh) | Current boot identity and retained crash/power evidence. |
-| 26 | [receipt](diagnostics/26-receipt.sh) | Save selected diagnostics with version, time and command output. |
+| 26 | [report](diagnostics/26-report.sh) | Save selected diagnostics with version, time and command output. |
 | 27 | [commands](diagnostics/27-commands.sh) | Offline command recipes from the diagnostic implementations. |
 | 28 | [traffic-history](diagnostics/28-traffic-history.sh) | vnStat historical totals with timestamp and storage context. |
 | 29 | [wan-status](diagnostics/29-wan-status.sh) | WAN protocol, acquisition state, addresses, routes and advertised DNS. |
@@ -116,8 +107,15 @@ Every entry has its own source file. Each contains its purpose, when to use it, 
 | 31 | [dns-transport](diagnostics/31-dns-transport.sh) | The identical DNS question over UDP and TCP. |
 | 32 | [connectivity-watch](diagnostics/32-connectivity-watch.sh) | A short, finite timestamped reachability watch. |
 | 33 | [client-path](diagnostics/33-client-path.sh) | Router-side routing and neighbour evidence for one explicit client. |
+| 34 | [compare](diagnostics/34-compare.sh) | Key facts now, beside those saved on a good day. |
+| 35 | [wifi](diagnostics/35-wifi.sh) | The access point, and this router's own Wi-Fi if it has any. |
+| 36 | [lan-devices](diagnostics/36-lan-devices.sh) | Devices the router knows, their state, and recent address (DHCP) events. |
+| 37 | [recent-changes](diagnostics/37-recent-changes.sh) | Settings and packages changed lately, and changes not yet applied. |
+| 38 | [clock](diagnostics/38-clock.sh) | The router's clock against an Internet server, without DNS. |
+| 39 | [services](diagnostics/39-services.sh) | Which router services are enabled and which are running. |
+| 40 | [dns-upstreams](diagnostics/40-dns-upstreams.sh) | The DNS servers this router forwards to, and whether each can be reached. |
 
-## Useful customization
+## Options
 
 ~~~sh
 # Logical WAN renamed, or hardware device different from its L3 interface:
@@ -144,6 +142,9 @@ nethelp 21 --interface eth2 --interval 10
 # Router-side investigation for one client; documentation-only sample address:
 nethelp 33 --client 192.0.2.25
 nethelp 19 --entries --client 192.0.2.25
+
+# Changes made in the last week:
+nethelp 37 --days 7
 ~~~
 
 For check 30, supply **--url https://HOST/** and **--connect-ip IP** using a mapping known to be current. Nethelp preserves the HTTPS hostname, SNI and certificate verification using curl --resolve. A guessed/stale IP gives misleading failures, so no permanent service-IP mapping is bundled.
@@ -156,7 +157,7 @@ It verifies a TLS handshake, not a DNS transaction. It is not a DoH test.
 
 ### Local configuration
 
-Copy [config/nethelp.conf.example](config/nethelp.conf.example) to **/etc/nethelp.conf** if you want persistent overrides, or select another file with **--config FILE**. Configuration is plain key=value data, **not executable shell**. Do not put credentials in it. No configuration is loaded from the current directory.
+**nethelp set OPTION VALUE** writes to **/etc/nethelp.conf**. You can also edit that file; see [the example](config/nethelp.conf.example). Or select another file with **--config FILE**. Configuration is plain key=value data, **not executable shell**. Do not put credentials in it. No configuration is loaded from the current directory.
 
 Precedence: **CLI override → local config → runtime device discovery → documented default**.
 
@@ -170,11 +171,11 @@ Checks 14 and 16 look for a second resolver in the router's own dnsmasq settings
 
 Each section starts with its number/name, then dollar-prefixed commands and native output. Nonzero command exits remain visible.
 
-- **collection=complete** means collection finished without a detected collector error. It does **not** mean Internet access is healthy.
-- **collection=incomplete** means some evidence could not be collected: a tool is missing, or a local command failed or was stopped early.
+- **[check incomplete: ...]** means some evidence could not be collected: a tool is missing, or a local command failed or was stopped early. No such line means the check ran in full, not that the network is healthy.
 - **[no answer: stopped after 10s]** means the network or server did not reply in time. That is a finding, not a fault in Nethelp.
 - **WAN 'wan' is not up** means OpenWrt has no connection or address on that interface. Checks 2, 4, 5, 6, 21 and 22 then examine its network adapter instead.
-- A normal failed network probe is evidence, not automatically a broken collector.
+- **DIFFERENT** in check 34 marks a changed fact, not a cause. Times and loads vary, so they are marked only when a number became "no reply" or the other way round.
+- Quick lookups, such as finding the WAN device, are not shown unless they fail. Check 29 shows the full WAN status.
 - Empty or unavailable logs are labelled as such. Nethelp searches the **whole retained log**, not an arbitrary last 100/500 lines, but cannot recover overwritten records.
 - Some old ip/ethtool implementations lack an option. Their errors stay visible; do not interpret them as an empty table.
 - AQM drops/HTB overlimits can be intentional. Driver receive errors, kernel drops and SQM drops are different counters.
@@ -183,84 +184,67 @@ Each section starts with its number/name, then dollar-prefixed commands and nati
 - DNSSEC DO asks for DNSSEC records; it is not a claim of local cryptographic validation. Compare valid/bogus/CD results and the AD flag cautiously.
 - vnStat totals remain visible when stale or the daemon is stopped. Freshness uses twice the configured SaveInterval plus 60 seconds; it is a heuristic, not a guarantee. The backing filesystem is shown rather than assumed persistent.
 
-Exit codes: **0** completed collection/help/preview (inspect individual probe results), **2** invalid request/configuration or an existing report destination, **3** incomplete collection/save failure, **130** cancellation where handled. SIGTERM/terminal behavior can differ between shells.
+Exit codes: **0** the checks ran (read their results), **2** wrong request or configuration, or the report file already exists, **3** something could not be collected or saved, **130** cancelled.
 
-## Reports, privacy and chatbots
+## Reports and privacy
 
-~~~sh
-nethelp 26 1 7 13
-nethelp 29 7 13 --output /tmp/outage-report.txt
-~~~
+Reports from check 26 are private files under **/tmp**, lost when the router restarts, and never replace an existing file. With **--output FILE** you choose the place. A finished report ends with **[end of report]**.
 
-Reports use private permissions. Existing reports are never overwritten; a failed save can leave a clearly named **.partial** file. Automatically created reports live under **/tmp/nethelp-report.XXXXXX/** and are normally **lost on reboot**. Copy evidence elsewhere if you need it later.
+**Output includes your IP and hardware addresses and device names**, because an agent needs them. Lines that look like passwords, tokens, Wi-Fi keys or private keys are removed, but no filter is perfect: look through the text before you post it publicly. Check 36 lists the devices in your home. Check 23 shows DNS errors, not browsing history, and connection lists need a chosen **--client**.
 
-**Local results deliberately preserve IP addresses and MAC addresses.** Those are important evidence. The filter removes recognizable password/token/header fields and private-key blocks, but cannot guarantee that arbitrary command output is secret-free. Review reports before sharing. Conntrack flow entries require an explicit client selection; DNS logs focus on errors rather than browsing query history.
-
-The public repository contains source, documentation and synthetic tests—not anyone's private configuration, receipts, logs, keys or network inventory. Do not commit those files, screenshots or an entire router-management workspace.
-
-For a chatbot that does not know Nethelp, give it this repository URL and the version:
-> I use Nethelp 3.0.0-rc2 from https://github.com/YiftahCooper/nethelp. I can SSH into the OpenWrt router, but Internet is down/slow/intermittent. Read the README and the linked diagnostic source. Ask for the smallest useful selection, and distinguish missing evidence from a healthy result.
-
-If it cannot open the repository, paste the output of **nethelp help** instead. For detail on one check, paste **nethelp help ITEM**.
+This repository holds source, documentation and invented test data only. Never commit real output or configuration.
 
 ## Installation and updates
 
 Runtime: **POSIX sh/BusyBox ash** and standard OpenWrt utilities. No Python, Node, web UI or background daemon is needed on the router.
 
-Optional tools are used by individual checks: **ubus/jsonfilter**, **ip**, **ethtool**, **lsusb**, **drill**, **curl**, **openssl**, **mtr**, **tracepath**, **nft**, **conntrack**, **tc**, and **vnstat**. Thermal and Raspberry Pi power tools are optional. Missing optional tools do not prevent help or unrelated checks.
+Optional tools are used by individual checks: **ubus/jsonfilter**, **ip**, **ethtool**, **lsusb**, **drill**, **curl**, **openssl**, **mtr**, **iwinfo**, **nft**, **conntrack**, **tc**, and **vnstat**. Thermal and Raspberry Pi power tools are optional. Missing optional tools do not prevent help or unrelated checks.
 
-Do not install a huge bundle blindly. Use the check you need, inspect its missing-tool message, then install the corresponding package for your exact OpenWrt release. Package names/availability differ across versions; this candidate does not transact packages.
+Do not install a huge bundle blindly. Use the check you need, inspect its missing-tool message, then install the corresponding package for your exact OpenWrt release. Package names/availability differ across versions; Nethelp does not install packages.
 
-**Install from a Git clone or a downloaded release. No APK packaging is needed.** Git is only a way to obtain/update the source; it is not a Nethelp runtime dependency. If Git is not already on the router, download/extract the release instead of installing Git just for this tool.
-
-To obtain the source with Git:
+**First installation.** In the router's SSH shell, as root:
 ~~~sh
-git clone https://github.com/YiftahCooper/nethelp.git
-cd nethelp
+cd /tmp && curl -fsSL -o nethelp.tgz https://github.com/YiftahCooper/nethelp/archive/refs/heads/main.tar.gz && tar -xzf nethelp.tgz && sh nethelp-main/install.sh
 ~~~
-Alternatively, use GitHub's **Code → Download ZIP**, extract it, and copy the extracted directory to the router. GitHub-generated source archives may use a directory name such as **nethelp-main**. Only archives made with this project's builder use **nethelp-3.0.0-rc2** and include **SHA256SUMS**.
+From a Git clone or a downloaded ZIP, copy the folder to the router and run **sh install.sh** inside it. No packages or prompts are involved.
 
-On the router, in its **SSH shell as root**, enter the cloned or extracted Nethelp directory and run:
-~~~sh
-sh install.sh
-~~~
-There are no prompts. The installer prints the installed command, the check result and an exact undo command. It runs no Internet probes. If it reports a failure, the previous command is still in place.
+**Later versions:** run **nethelp update**. It downloads the current version from this repository and runs its installer. Nethelp never updates by itself.
+
+The installer prints the installed command, the check result and an exact undo command. It runs no Internet probes. If it reports a failure, the previous command is still in place.
 
 The installer copies everything to a new directory, checks the shell syntax and runs one harmless local command through the real runner. Only then does it move the copy to **/usr/lib/nethelp/** and replace the launcher, **/usr/bin/nethelp**. If the new command does not start, the previous one is put back automatically.
 
-**/etc/nethelp.conf**, reports, router settings, packages and network services are not changed. No reboot is needed. Runtime files are copied out of the checkout, so a later **git pull** does not alter the active command. After obtaining an update, run **sh install.sh** again to activate it.
+**/etc/nethelp.conf**, reports, router settings, packages and network services are not changed. No reboot is needed. Runtime files are copied out of the checkout, so a later **git pull** does not alter the active command.
 
 To return to the version you had before, run **sh /usr/lib/nethelp/install.sh --undo**. One previous version is kept, in **/usr/lib/nethelp.previous/**.
 
 ### OpenWrt upgrades
 
-An OpenWrt upgrade replaces the whole system and keeps only the files on its keep lists. The installer adds **/lib/upgrade/keep.d/nethelp**, which keeps the command, its files, **/etc/nethelp.conf** and that list itself. This works when you upgrade with settings kept. To see it on the router, run:
+An OpenWrt upgrade replaces the whole system and keeps only the files on its keep lists. The installer adds **/lib/upgrade/keep.d/nethelp**, which keeps the command, its files, your settings, the saved good day and that list itself. This works when you upgrade with settings kept. To see it on the router, run:
 ~~~sh
 sysupgrade -l | grep nethelp
 ~~~
-Versions before 3.0.0-rc2 did not do this, so an upgrade removed them and left a launcher that fails. Install again to repair it. The optional tools listed above are separate packages: Attended Sysupgrade includes them in the new system, but a plain firmware image does not.
+The optional tools listed above are separate packages: Attended Sysupgrade includes them in the new system, but a plain firmware image does not.
 
 For a non-system installation, use **sh install.sh --prefix /an/existing/writable/directory** and run its **bin/nethelp**. Keep this directory private and owned by the account that will execute Nethelp. The normal router installation is root-owned and intended for root's diagnostic sessions.
 
-For inspection without installation, the release archive contains one top-level **nethelp-3.0.0-rc2/** directory. You can run **sh bin/nethelp help 7** directly from it. A supplied **SHA256SUMS** is checked during installation; a Git checkout without that manifest is treated as the source you selected. A checksum verifies consistency, not the trustworthiness of the source: obtain code from the intended repository/release and inspect it before running as root.
+To look without installing, run **sh bin/nethelp help 7** in the downloaded folder.
 
-Offline tests and one live installation/basic diagnostic check do not guarantee compatibility with every router. The project does not self-update or download code during installation.
-
-## Source and verification
+## Source and tests
 
 - [bin/nethelp](bin/nethelp): entry point.
-- [install.sh](install.sh): install, update, undo and local checks.
-- [diagnostics/](diagnostics/): one directly accessible file per menu entry.
-- [lib/common.sh](lib/common.sh): selection, config, bounded execution, filtering and reporting.
-- [tests/](tests/): offline regressions; fake DNS programs never contact real resolvers.
-- [tools/build.py](tools/build.py): explicit publication allowlist, text/privacy checks, deterministic tar and SHA-256 manifest.
-- [docs/SOURCES.md](docs/SOURCES.md): upstream command references.
+- [diagnostics/](diagnostics/): one file per check.
+- [lib/main.sh](lib/main.sh): groups, menu, reports, copy, save and update.
+- [lib/run.sh](lib/run.sh): running commands with time limits, and filtering secrets.
+- [lib/network.sh](lib/network.sh): finding the WAN and LAN, shared probes, good-day facts.
+- [lib/options.sh](lib/options.sh): options and configuration.
+- [install.sh](install.sh): install, undo and upgrade protection.
+- [docs/SOURCES.md](docs/SOURCES.md): references and design decisions.
 
-Development tests require Python 3 on the **development computer**, not the router:
+Tests need Python 3 on a development computer, not on the router:
 ~~~sh
-python -m unittest discover -s tests -v
-python tools/build.py --output-dir ../dist
+python3 -m unittest discover -s tests          # no network, stand-in tools
+sh tests/openwrt/box.sh prepare                # once: download OpenWrt (Linux, bubblewrap)
+python3 tests/openwrt/test_openwrt.py          # every check on real OpenWrt
 ~~~
-NETHELP_TEST_SHELL selects another shell. For a BusyBox executable the suite invokes its ash applet. This is a developer setting, never enabled by Nethelp.
-
-Offline tests do not prove your NIC, ISP, DNS servers or router package versions work. Live acceptance is a separate, small supervised step—not another 24-hour gate for a read-only script.
+The second suite installs Nethelp in isolated copies of OpenWrt and breaks a pretend provider: no address, unplugged, dead DNS, nothing forwarded, a blocked port, a narrow path and a missing access point. It also replays an OpenWrt upgrade. Its copies stay in **.backup-scratch/openwrt**, about 300 MB per run; delete that folder when you are done. One test keeps private addresses and paths out of this repository.

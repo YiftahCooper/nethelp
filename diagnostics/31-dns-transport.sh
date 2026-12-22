@@ -1,4 +1,3 @@
-# 31: dns-transport. Help is local metadata; sourcing this file runs no checks.
 NH_ID=31
 NH_NAME='dns-transport'
 NH_SUMMARY='The identical DNS question over UDP and TCP.'

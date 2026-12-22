@@ -1,4 +1,3 @@
-# 5: wan-errors. Help is local metadata; sourcing this file runs no checks.
 NH_ID=5
 NH_NAME='wan-errors'
 NH_SUMMARY='WAN counters, receive processing and CPU steering state.'

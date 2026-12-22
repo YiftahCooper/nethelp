@@ -1,4 +1,3 @@
-# 18: firewall-nat. Help is local metadata; sourcing this file runs no checks.
 NH_ID=18
 NH_NAME='firewall-nat'
 NH_SUMMARY='Active firewall/NAT rules and selected routing context.'

@@ -1,4 +1,3 @@
-# 15: dnssec. Help is local metadata; sourcing this file runs no checks.
 NH_ID=15
 NH_NAME='dnssec'
 NH_SUMMARY='Valid and deliberately bogus signed DNS responses.'

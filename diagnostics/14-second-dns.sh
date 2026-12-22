@@ -1,6 +1,5 @@
-# 14: dnsmasq-query. Help is local metadata; sourcing this file runs no checks.
 NH_ID=14
-NH_NAME='dnsmasq-query'
+NH_NAME='second-dns'
 NH_SUMMARY='The same question to an explicitly selected secondary resolver.'
 NH_WHEN='Compare AdGuardHome with dnsmasq or another local backend.'
 NH_LOOK='Whether the backend answers the same question on its actual address and port.'

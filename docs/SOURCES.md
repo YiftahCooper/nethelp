@@ -15,3 +15,13 @@ Consulted for the version 3 design. Runtime output remains authoritative for the
 - [OpenWrt sysupgrade source](https://github.com/openwrt/openwrt/blob/main/package/base-files/files/sbin/sysupgrade): which files an upgrade keeps.
 
 This is not a claim that every target package/version has been exercised. BusyBox applet options vary. Nethelp retains unsupported-option errors and does not silently substitute a different conclusion.
+- [Windows Terminal 1.22 notes](https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-22-release): current terminals accept clipboard text through OSC 52.
+
+## Design decisions
+
+- **Nethelp collects evidence; it does not diagnose** (owner, December 2026). An AI agent reads the output. A single "what is wrong" verdict was proposed and rejected, because the tool exists to spare typing, not to replace the agent.
+- **No outage diary.** It would need a program always running on the router. The owner chose the other proposals and left this one.
+- **help is the only word for explanations** (owner, September 2026). There is no -why option.
+- **No OpenWrt package** (owner, September 2026). Installing from GitHub is enough.
+- **No speed test and no repairs.** Both change or load the network while someone is trying to understand it.
+- **Commands are limited in shell**, not with the timeout command, which stock OpenWrt lacks.

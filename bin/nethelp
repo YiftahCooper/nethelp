@@ -1,5 +1,5 @@
 #!/bin/sh
 NH_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 3
-. "$NH_ROOT/lib/common.sh" || exit 3
-NH_VERSION=3.0.0-rc2
+for NH_LIB in run options network main; do . "$NH_ROOT/lib/$NH_LIB.sh" || exit 3; done
+NH_VERSION=3.1.0
 nh_main "$@"

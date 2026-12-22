@@ -1,4 +1,3 @@
-# 23: dns-log. Help is local metadata; sourcing this file runs no checks.
 NH_ID=23
 NH_NAME='dns-log'
 NH_SUMMARY='Retained DNS service errors, not browsing query history.'

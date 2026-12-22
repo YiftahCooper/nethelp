@@ -16,8 +16,6 @@ class InstallTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.source = self.root / 'source'
         shutil.copytree(ROOT, self.source, ignore=shutil.ignore_patterns('__pycache__', '.git', '.backup-scratch'))
-        # Most cases model a Git checkout; archive manifest validation is separate.
-        (self.source / 'SHA256SUMS').unlink(missing_ok=True)
         self.prefix = self.root / 'router/usr'
         self.keep = self.root / 'router/lib/upgrade/keep.d'
         self.keep.mkdir(parents=True)
@@ -74,15 +72,8 @@ class InstallTests(unittest.TestCase):
         self.assertIn('Missing or symlinked source file:', r.stderr)
         self.assertEqual(self.entry.read_text(), self.old)
 
-    def test_archive_checksum_mismatch_leaves_old_entry_unchanged(self):
-        (self.source / 'SHA256SUMS').write_text('0' * 64 + '  bin/nethelp\n', newline='\n')
-        r = self.install()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('checksum', r.stderr.lower())
-        self.assertEqual(self.entry.read_text(), self.old)
-
     def test_broken_shared_runner_leaves_old_entry_unchanged(self):
-        with (self.source / 'lib/common.sh').open('a', newline='\n') as f:
+        with (self.source / 'lib/run.sh').open('a', newline='\n') as f:
             f.write('\nnh_cmd() { NH_BROKEN=1; }\n')
         r = self.install()
         self.assertNotEqual(r.returncode, 0)

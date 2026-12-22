@@ -1,4 +1,3 @@
-# 10: mtr. Help is local metadata; sourcing this file runs no checks.
 NH_ID=10
 NH_NAME='mtr'
 NH_SUMMARY='A finite hop-by-hop path report.'

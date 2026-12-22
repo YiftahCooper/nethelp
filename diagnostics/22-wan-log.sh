@@ -1,4 +1,3 @@
-# 22: wan-log. Help is local metadata; sourcing this file runs no checks.
 NH_ID=22
 NH_NAME='wan-log'
 NH_SUMMARY='Retained WAN, driver, DHCP and PPP events.'

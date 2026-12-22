@@ -1,4 +1,3 @@
-# 16: dns-compare. Help is local metadata; sourcing this file runs no checks.
 NH_ID=16
 NH_NAME='dns-compare'
 NH_SUMMARY='The same DNS question through system, local, ISP and public paths.'

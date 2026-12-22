@@ -1,4 +1,3 @@
-# 32: connectivity-watch. Help is local metadata; sourcing this file runs no checks.
 NH_ID=32
 NH_NAME='connectivity-watch'
 NH_SUMMARY='A short, finite timestamped reachability watch.'
@@ -24,6 +23,8 @@ nh_run() {
       nh_wan
       nh_cmd ip "-$NH_FAMILY" route get "$NH_TARGET"
       nh_ping "$NH_TARGET"
+      read -r elapsed ignored < /proc/uptime
+      [ "$((NH_DEADLINE-${elapsed%%.*}))" -gt "$NH_INTERVAL" ] || break
       nh_cmd sleep "$NH_INTERVAL"
     done
 }

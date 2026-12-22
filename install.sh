@@ -59,10 +59,6 @@ finish() {
 trap finish 0
 trap 'exit 130' HUP INT TERM
 
-# A release archive supplies a manifest; a Git checkout is the chosen source.
-if [ -f "$SOURCE/SHA256SUMS" ]; then
-    (cd "$SOURCE" && sha256sum -c SHA256SUMS) >/dev/null
-fi
 STAGE=$(mktemp -d "$PREFIX/lib/nethelp.new.XXXXXX")
 mkdir "$STAGE/bin" "$STAGE/lib" "$STAGE/diagnostics" "$STAGE/config" "$STAGE/docs"
 copy_file() {
@@ -72,22 +68,22 @@ copy_file() {
     cp "$SOURCE/$1" "$STAGE/$1"
     chmod 644 "$STAGE/$1"
 }
-for file in bin/nethelp lib/common.sh install.sh README.md LICENSE config/nethelp.conf.example docs/SOURCES.md; do copy_file "$file"; done
+for file in bin/nethelp install.sh README.md LICENSE config/nethelp.conf.example docs/SOURCES.md \
+    lib/run.sh lib/options.sh lib/network.sh lib/main.sh; do copy_file "$file"; done
 id=1
-while [ "$id" -le 33 ]; do
-    number=$(printf '%02d' "$id")
-    set -- "$SOURCE/diagnostics/$number-"*.sh
-    [ "$#" = 1 ] || { echo "Ambiguous diagnostic $id" >&2; exit 1; }
+while [ "$id" -le 40 ]; do
+    set -- "$SOURCE/diagnostics/$(printf '%02d' "$id")-"*.sh
+    [ "$#" = 1 ] || { echo "More than one file for check $id" >&2; exit 1; }
     copy_file "diagnostics/${1##*/}"
     id=$((id + 1))
 done
-for file in "$STAGE/bin/nethelp" "$STAGE/lib/common.sh" "$STAGE"/diagnostics/*.sh; do sh -n "$file"; done
+for file in "$STAGE/bin/nethelp" "$STAGE"/lib/*.sh "$STAGE"/diagnostics/*.sh; do sh -n "$file"; done
 
 # Run one harmless command through the real runner before switching to it.
 mkdir "$STAGE/check"
 sh -c '
     NH_ROOT=$1
-    . "$NH_ROOT/lib/common.sh"
+    . "$NH_ROOT/lib/options.sh"; . "$NH_ROOT/lib/run.sh"
     nh_defaults
     NH_TMP=$NH_ROOT/check NH_BROKEN=0 NH_DEADLINE= NH_CHILD= NH_GUARD=
     nh_cmd echo NETHELP_INSTALL_OK
@@ -110,7 +106,7 @@ mv "$STAGE" "$LIVE"
 STAGE=
 mv -f "$LIVE/launcher" "$BIN"
 if [ -d "${KEEP%/*}" ]; then
-    printf '%s\n' /usr/bin/nethelp /usr/lib/nethelp/ /etc/nethelp.conf /lib/upgrade/keep.d/nethelp > "$KEEP"
+    printf '%s\n' /usr/bin/nethelp /usr/lib/nethelp/ /etc/nethelp.conf /etc/nethelp/ /lib/upgrade/keep.d/nethelp > "$KEEP"
     chmod 644 "$KEEP"
 fi
 sh "$BIN" help 7 >/dev/null

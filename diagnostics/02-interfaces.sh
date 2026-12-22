@@ -1,4 +1,3 @@
-# 2: interfaces. Help is local metadata; sourcing this file runs no checks.
 NH_ID=2
 NH_NAME='interfaces'
 NH_SUMMARY='Logical interfaces, link state, addresses, bridges and VLANs.'

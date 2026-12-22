@@ -1,5 +1,6 @@
 """Small offline regression suite; never contacts a router or the Internet."""
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -47,27 +48,27 @@ class InterfaceTests(unittest.TestCase):
     def test_menu_not_reprinted_after_output(self):
         r = run('--interactive', input='help 7\nhelp 8\nq\n')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.count('Read-only outage diagnostics'), 1)
-        self.assertIn('Next checks', r.stdout)
+        self.assertEqual(r.stdout.count('read-only network checks'), 1)
+        self.assertIn('Next (', r.stdout)
         self.assertIn('What it checks:', r.stdout)
 
     def test_offline_list_tells_an_agent_how_to_use_it(self):
         r = run('help')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('For an AI agent', r.stdout)
-        self.assertIn('33 client-path', r.stdout)
+        self.assertIn('40 dns-upstreams', r.stdout)
 
     def test_no_tty_no_selection_does_not_wait(self):
         r = run(input='')
         self.assertEqual(r.returncode, 0)
-        self.assertIn('Usage:', r.stdout)
+        self.assertIn('Groups', r.stdout)
 
     def test_all_help_and_command_plans_are_available_without_dependencies(self):
-        for item in range(1, 34):
+        for item in range(1, 41):
             r = run('help', str(item))
             self.assertEqual(r.returncode, 0, (item, r.stderr))
             self.assertIn('When to use:', r.stdout)
-        r = run('--commands', *map(str, range(1, 34)))
+        r = run('--commands', *map(str, range(1, 41)))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn('command not found', r.stderr)
 
@@ -99,8 +100,8 @@ class InterfaceTests(unittest.TestCase):
             self.assertTrue(p.exists(), r.stdout)
             text = p.read_text()
             self.assertIn('=== 7 public-ping ===', text)
-            self.assertIn('=== 13 adguard-query ===', text)
-            self.assertIn('mode=command-preview', text)
+            self.assertIn('=== 13 local-dns ===', text)
+            self.assertIn('[end of report]', text)
             again = run('--commands', '--output', p.as_posix(), '1')
             self.assertNotEqual(again.returncode, 0)
             self.assertEqual(text, p.read_text())
@@ -109,6 +110,37 @@ class InterfaceTests(unittest.TestCase):
         r = run('--commands', '--url', 'https://user:secret@example.com/', '9')
         self.assertEqual(r.returncode, 2)
         self.assertNotIn('user:secret', r.stdout + r.stderr)
+
+    def test_groups_expand_and_match_the_guide(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf8')
+        for group in ['down', 'dns', 'slow', 'wifi', 'restart']:
+            r = run('--commands', group)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            ids = ' '.join(re.findall(r'^=== (\d+) ', r.stdout, re.M))
+            self.assertIn(f'| **{group}** | {ids} |', readme)
+
+    def test_guide_lists_every_check_as_it_is(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf8')
+        for f in sorted((ROOT / 'diagnostics').glob('*.sh')):
+            text = f.read_text(encoding='utf8')
+            number, name = re.search(r'NH_ID=(\d+)', text)[1], re.search(r"NH_NAME='(.*)'", text)[1]
+            summary = re.search(r"""NH_SUMMARY=['"](.*)['"]""", text)[1]
+            self.assertEqual(f.name, f'{int(number):02}-{name}.sh')
+            self.assertIn(f'| {number} | [{name}](diagnostics/{f.name}) | {summary} |', readme)
+
+    def test_repository_holds_no_private_details(self):
+        # The repository is public. Allowed: loopback, documentation ranges,
+        # well-known public resolvers and one invented hardware address.
+        allowed = re.compile(r'127\.|0\.0\.0\.0|255\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|1\.1\.1\.1$|9\.9\.9\.9$')
+        for f in ROOT.rglob('*'):
+            if not f.is_file() or {'.git', '.backup-scratch', '__pycache__'} & set(f.relative_to(ROOT).parts) or f.name == 'LICENSE':
+                continue
+            text = f.read_text(encoding='utf8')
+            for address in re.findall(r'\b\d{1,3}(?:\.\d{1,3}){3}\b', text):
+                self.assertRegex(address, allowed, f)
+            for mac in re.findall(r'\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b', text):
+                self.assertEqual(mac, '02:00:00:00:00:07', f)
+            self.assertNotRegex(text, r'(?i)[A-Z]:[/\\\\]Users[/\\\\]|/home/[a-z]|/mnt/[a-z]/|gh[pousr]_[A-Za-z0-9]{30}', f)
 
 if __name__ == '__main__':
     unittest.main()

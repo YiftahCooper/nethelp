@@ -1,4 +1,3 @@
-# 12: dns-listeners. Help is local metadata; sourcing this file runs no checks.
 NH_ID=12
 NH_NAME='dns-listeners'
 NH_SUMMARY='TCP and UDP listeners plus local DNS processes.'

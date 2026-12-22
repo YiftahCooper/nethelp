@@ -1,4 +1,3 @@
-# 24: firewall-log. Help is local metadata; sourcing this file runs no checks.
 NH_ID=24
 NH_NAME='firewall-log'
 NH_SUMMARY='Already-recorded firewall drops and firewall service errors.'

@@ -1,4 +1,3 @@
-# 9: https-timing. Help is local metadata; sourcing this file runs no checks.
 NH_ID=9
 NH_NAME='https-timing'
 NH_SUMMARY='Verified HTTPS with DNS, TCP, TLS and response timings.'

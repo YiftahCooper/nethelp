@@ -1,4 +1,3 @@
-# 28: traffic-history. Help is local metadata; sourcing this file runs no checks.
 NH_ID=28
 NH_NAME='traffic-history'
 NH_SUMMARY='vnStat historical totals with timestamp and storage context.'

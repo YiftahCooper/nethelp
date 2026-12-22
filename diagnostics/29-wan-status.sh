@@ -1,4 +1,3 @@
-# 29: wan-status. Help is local metadata; sourcing this file runs no checks.
 NH_ID=29
 NH_NAME='wan-status'
 NH_SUMMARY='WAN protocol, acquisition state, addresses, routes and advertised DNS.'

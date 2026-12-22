@@ -1,4 +1,3 @@
-# 25: reboot-log. Help is local metadata; sourcing this file runs no checks.
 NH_ID=25
 NH_NAME='reboot-log'
 NH_SUMMARY='Current boot identity and retained crash/power evidence.'

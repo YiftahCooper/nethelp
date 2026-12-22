@@ -1,4 +1,3 @@
-# 3: routes-neighbours. Help is local metadata; sourcing this file runs no checks.
 NH_ID=3
 NH_NAME='routes-neighbours'
 NH_SUMMARY='IPv4/IPv6 routes, policy rules and neighbours.'

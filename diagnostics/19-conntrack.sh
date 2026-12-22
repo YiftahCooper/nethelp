@@ -1,4 +1,3 @@
-# 19: conntrack. Help is local metadata; sourcing this file runs no checks.
 NH_ID=19
 NH_NAME='conntrack'
 NH_SUMMARY='Connection-tracking occupancy and error statistics.'

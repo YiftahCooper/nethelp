@@ -1,4 +1,3 @@
-# 21: counter-delta. Help is local metadata; sourcing this file runs no checks.
 NH_ID=21
 NH_NAME='counter-delta'
 NH_SUMMARY='Two interface counter samples and changes between them.'
@@ -16,7 +15,7 @@ nh_run() {
     nh_sample_counters "$NH_DEV" "$NH_TMP/before" || return
     NH_TIMEOUT=$((NH_INTERVAL + 2)); nh_cmd sleep "$NH_INTERVAL"
     nh_sample_counters "$NH_DEV" "$NH_TMP/after" || return
-    nh_cmd awk '
+    nh_quiet awk '
     FNR==NR {before[$1]=$2; next}
     $1=="boot" || $1=="ifindex" {if(before[$1]!=$2) reset=1; next}
     {after[$1]=$2}
@@ -28,4 +27,5 @@ nh_run() {
       else printf "%s_delta=%.0f\n",k,after[k]-before[k]
      }
     }' "$NH_TMP/before" "$NH_TMP/after"
+    printf '%s\n' "$NH_DATA"
 }

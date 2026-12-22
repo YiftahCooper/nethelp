@@ -23,3 +23,6 @@
 # tls-name=cloudflare-dns.com
 # connect-ip=192.0.2.10
 # client=192.0.2.25
+# lan=lan
+# access-point=192.0.2.2
+# days=30
