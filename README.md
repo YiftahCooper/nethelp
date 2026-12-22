@@ -2,13 +2,28 @@
 
 **Internet broken, but you can still SSH into your OpenWrt router? Start here.**
 
-Nethelp is a small, read-only collection of outage diagnostics. Choose a check, see the exact commands, and get their output. It helps you separate link, routing, DNS, TLS, firewall, resource and intermittent-connectivity problems without guessing which shell commands to remember.
+Nethelp is a numbered set of read-only network checks for an OpenWrt router. It is made for one situation: the Internet is down or slow, an AI agent is helping, and the person at the router should not have to type long commands. The agent names the numbers, the person runs them, and the agent reads the pasted output.
+
+**Nethelp collects evidence. It does not diagnose, and it is not meant to replace the agent.** Each check prints the commands it ran and their real output, so the agent can judge for itself.
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
 Version: **3.0.0-rc2 — release candidate.** Tested on OpenWrt 25.12.6 in an isolated copy with a simulated provider: an unplugged WAN, no address, dead DNS, a provider that forwards nothing, a blocked HTTPS port, and an upgrade using OpenWrt's own tool. Hardware-specific checks (USB adapter, temperature, power) can only be proven on a real router.
 
 License: [GNU GPLv3](LICENSE), preserving the license selected for the repository.
+
+## For AI agents
+
+The person you are helping has SSH access to the router and may only have a phone connection.
+
+- Ask for checks by number in one command, for example **nethelp 29 6 7 8 13**. Pick from [Choosing checks](#choosing-checks-during-an-outage) or the [full list](#diagnostic-reference), and ask for the output to be pasted back in full.
+- Prefer a numbered check to dictating shell commands. The [options](#useful-customization) change targets, interfaces, resolvers and counts.
+- **nethelp --commands 7 13** shows what a check would run, without running it. The linked source files are exact.
+- Nothing here changes the router. If a repair is needed, propose it to the person separately.
+- Read [Understanding the output](#understanding-the-output) first: some lines describe the collection, not the network.
+- Do not assume the router provides the Wi-Fi. If a separate access point does, these checks cannot see its radio.
+
+If the agent cannot open this page, run **nethelp help** and paste what it prints. That list is stored on the router and works without Internet.
 
 ## Start with three commands
 
@@ -186,7 +201,7 @@ The public repository contains source, documentation and synthetic tests—not a
 For a chatbot that does not know Nethelp, give it this repository URL and the version:
 > I use Nethelp 3.0.0-rc2 from https://github.com/YiftahCooper/nethelp. I can SSH into the OpenWrt router, but Internet is down/slow/intermittent. Read the README and the linked diagnostic source. Ask for the smallest useful selection, and distinguish missing evidence from a healthy result.
 
-A chatbot cannot automatically know a private/local tool or necessarily browse GitHub. If it cannot open the repository, paste the relevant **nethelp help ITEM** output and diagnostic module. Keep the README on your laptop/router so it remains accessible without Internet.
+If it cannot open the repository, paste the output of **nethelp help** instead. For detail on one check, paste **nethelp help ITEM**.
 
 ## Installation and updates
 

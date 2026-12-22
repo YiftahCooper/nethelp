@@ -51,6 +51,12 @@ class InterfaceTests(unittest.TestCase):
         self.assertIn('Next checks', r.stdout)
         self.assertIn('What it checks:', r.stdout)
 
+    def test_offline_list_tells_an_agent_how_to_use_it(self):
+        r = run('help')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('For an AI agent', r.stdout)
+        self.assertIn('33 client-path', r.stdout)
+
     def test_no_tty_no_selection_does_not_wait(self):
         r = run(input='')
         self.assertEqual(r.returncode, 0)
