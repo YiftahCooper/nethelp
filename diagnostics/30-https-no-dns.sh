@@ -9,5 +9,5 @@ nh_run() {
     if [ -z "$NH_CONNECT_IP" ]; then nh_note '[provide --connect-ip IP and --url https://HOST/ using a known current mapping]'; return; fi
     authority=${NH_URL#https://}; authority=${authority%%/*}
     case "$authority" in *:*|*@*|'') nh_note '[use an HTTPS hostname URL without credentials or explicit port]'; NH_BROKEN=1; return;; esac
-    nh_cmd curl -q --noproxy '*' "-$NH_FAMILY" --connect-timeout 4 --max-time "$NH_TIMEOUT" --resolve "$authority:443:$NH_CONNECT_IP" --silent --show-error --output /dev/null --write-out 'remote_ip=%{remote_ip}\nhttp_code=%{http_code}\ntotal=%{time_total}\n' "$NH_URL"
+    nh_cmd_for $((NH_TIMEOUT + 3)) curl -q --noproxy '*' "-$NH_FAMILY" --connect-timeout 4 --max-time "$NH_TIMEOUT" --resolve "$authority:443:$NH_CONNECT_IP" --silent --show-error --output /dev/null --write-out 'remote_ip=%{remote_ip}\nhttp_code=%{http_code}\ntotal=%{time_total}\n' "$NH_URL"
 }

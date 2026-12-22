@@ -9,7 +9,7 @@ import re
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '3.0.0-rc1'
+VERSION = '3.0.0-rc2'
 
 def inputs():
     names = (ROOT / 'PUBLIC_FILES.txt').read_text(encoding='utf-8').splitlines()

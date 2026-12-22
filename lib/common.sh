@@ -64,7 +64,7 @@ nh_validate_options() {
 nh_find() {
     for f in "$NH_ROOT"/diagnostics/*.sh; do
         . "$f"
-        if [ "$1" = "$NH_ID" ] || [ "$1" = "$NH_NAME" ]; then printf '%s\n' "$f"; return 0; fi
+        if [ "${1#0}" = "$NH_ID" ] || [ "$1" = "$NH_NAME" ]; then printf '%s\n' "$f"; return 0; fi
     done
     return 1
 }
@@ -96,8 +96,11 @@ nh_quote() {
     esac
 }
 nh_print_command() {
-    printf '$ '; nh_quote "${NETHELP_TIMEOUT_BIN:-timeout}"; printf ' -k 2s %ss' "$NH_TIMEOUT"
-    for arg in "$@"; do printf ' '; nh_quote "$arg"; done
+    printf '$'
+    for arg in "$@"; do
+        printf ' '
+        case "$arg" in ''|*[!a-zA-Z0-9_./:@%+=,-]*) nh_quote "$arg";; *) printf '%s' "$arg";; esac
+    done
     printf '\n'
 }
 nh_filter() {
@@ -111,9 +114,35 @@ nh_filter() {
       {print}
     ' | sed -E 's#(https?://)[^ /:@]+:[^ /@]+@#\1[credentials]@#g'
 }
+# Run a command for at most SECONDS. Stock OpenWrt has no timeout command, and an
+# upgrade can remove an added one, so the limit must not depend on it.
+nh_bounded() {
+    limit=$1 out=$2; shift 2
+    rm -f "$NH_TMP/expired"
+    "$@" > "$out" 2>&1 < /dev/null &
+    NH_CHILD=$!
+    (
+        sleep "$limit" & nap=$!
+        trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+        wait "$nap"
+        : > "$NH_TMP/expired"
+        kill -TERM "$NH_CHILD"
+        sleep 2 & nap=$!
+        wait "$nap"
+        kill -KILL "$NH_CHILD"
+    ) > /dev/null 2>&1 &
+    NH_GUARD=$!
+    wait "$NH_CHILD" 2>/dev/null; NH_RC=$?
+    NH_CHILD=
+    kill -TERM "$NH_GUARD" 2>/dev/null; wait "$NH_GUARD" 2>/dev/null
+    NH_GUARD=
+    [ ! -f "$NH_TMP/expired" ] || NH_RC=124
+    return "$NH_RC"
+}
 nh_cancel() {
     trap '' INT TERM HUP
     [ -z "$NH_CHILD" ] || { kill -TERM "$NH_CHILD" 2>/dev/null; wait "$NH_CHILD" 2>/dev/null; }
+    [ -z "$NH_GUARD" ] || kill -TERM "$NH_GUARD" 2>/dev/null
     nh_note '[cancelled; any saved report is partial]'
     exit 130
 }
@@ -129,18 +158,31 @@ nh_cmd() {
     if ! command -v "$1" >/dev/null 2>&1; then
         nh_note "[command unavailable: $1]"; NH_BROKEN=1; return 127
     fi
-    "${NETHELP_TIMEOUT_BIN:-timeout}" -k 2s "${NH_TIMEOUT}s" "$@" > "$NH_TMP/command" 2>&1 < /dev/null &
-    NH_CHILD=$!
-    wait "$NH_CHILD"; NH_RC=$?
-    NH_CHILD=
+    nh_bounded "$NH_TIMEOUT" "$NH_TMP/command" "$@"
     nh_filter < "$NH_TMP/command"
-    if [ "$NH_RC" -ne 0 ]; then
-        printf '[command exit=%s' "$NH_RC"
-        case "$NH_RC" in 124|137) printf '; time limit reached'; NH_BROKEN=1;; 126|127) NH_BROKEN=1;; esac
-        case "$1" in ping|drill|nslookup|nc|curl|openssl|mtr|tracepath|pidof) ;; *) NH_BROKEN=1;; esac
-        printf ']\n'
-    fi
+    [ "$NH_RC" -ne 0 ] || return 0
+    # A network that does not answer is a finding. Only a check that could not
+    # collect its evidence is incomplete.
+    case "$*" in
+        ping\ *|drill\ *|nslookup\ *|nc\ *|curl\ *|openssl\ *|mtr\ *|tracepath\ *) outcome=network;;
+        pidof\ *|jsonfilter\ *|'ip -'[46]' route get '*) outcome=finding;;
+        *) outcome=broken;;
+    esac
+    case "$outcome:$NH_RC" in
+        network:124) nh_note "[no answer: stopped after ${NH_TIMEOUT}s]";;
+        *:124) nh_note "[stopped after ${NH_TIMEOUT}s; output above may be cut short]"; NH_BROKEN=1;;
+        broken:*|*:126|*:127) nh_note "[command exit=$NH_RC]"; NH_BROKEN=1;;
+        *) nh_note "[command exit=$NH_RC]";;
+    esac
     return "$NH_RC"
+}
+# Give a command longer than --timeout when its own arguments need it.
+nh_cmd_for() {
+    need=$1 usual=$NH_TIMEOUT; shift
+    [ -n "$NH_DEADLINE" ] || [ "$need" -le "$NH_TIMEOUT" ] || NH_TIMEOUT=$need
+    nh_cmd "$@"; need=$?
+    NH_TIMEOUT=$usual
+    return "$need"
 }
 nh_capture() {
     nh_cmd "$@"; NH_CAPTURE_RC=$?
@@ -171,14 +213,20 @@ nh_wan() {
         fi
     fi
     [ -n "$NH_PHY" ] || NH_PHY=$NH_DEV
+    # OpenWrt reports l3_device only while the WAN is up. During an outage the
+    # hardware device is still known, and is what needs checking.
+    if [ -z "$NH_DEV" ] && [ -n "$NH_PHY" ]; then
+        NH_DEV=$NH_PHY
+        nh_note "[WAN '$NH_WAN' is not up: it has no connection or address yet. Checking its device, $NH_PHY.]"
+    fi
     case "$NH_DEV$NH_PHY" in *[!a-zA-Z0-9_.:-]*) nh_note '[ambiguous or invalid WAN devices; use explicit overrides]'; return 1;; esac
-    [ -n "$NH_DEV" ] || { nh_note '[no usable WAN L3 device found; set --wan or --interface]'; return 1; }
+    [ -n "$NH_DEV" ] || { nh_note "[WAN '$NH_WAN' reports no device. Its adapter may be missing; if your WAN has another name, use --wan NAME.]"; NH_BROKEN=1; return 1; }
     printf 'logical_wan=%s l3_device=%s physical_device=%s\n' "$NH_WAN" "$NH_DEV" "$NH_PHY"
     [ -z "$NH_INTERFACE" ] || nh_note 'L3 device source: explicit override'
 }
 nh_ping() {
-    if [ -n "$NH_INTERFACE" ]; then nh_cmd ping "-$NH_FAMILY" -n -I "$NH_INTERFACE" -c "$NH_COUNT" -W 2 "$1"
-    else nh_cmd ping "-$NH_FAMILY" -n -c "$NH_COUNT" -W 2 "$1"; fi
+    if [ -n "$NH_INTERFACE" ]; then nh_cmd_for $((NH_COUNT + 5)) ping "-$NH_FAMILY" -n -I "$NH_INTERFACE" -c "$NH_COUNT" -W 2 "$1"
+    else nh_cmd_for $((NH_COUNT + 5)) ping "-$NH_FAMILY" -n -c "$NH_COUNT" -W 2 "$1"; fi
 }
 nh_dns() {
     server=$1 port=$2 transport=${3:-udp} domain=${4:-$NH_DOMAIN}
@@ -196,8 +244,7 @@ nh_log_match() {
     nh_print_command "$source"
     [ "$NH_PLAN" = 0 ] || { nh_note "Filter retained output using extended regex: $pattern"; return; }
     if ! command -v "$source" >/dev/null 2>&1; then nh_note "[command unavailable: $source]"; NH_BROKEN=1; return; fi
-    "${NETHELP_TIMEOUT_BIN:-timeout}" -k 2s "${NH_TIMEOUT}s" "$source" > "$NH_TMP/log" 2>&1 < /dev/null &
-    NH_CHILD=$!; wait "$NH_CHILD"; rc=$?; NH_CHILD=
+    nh_bounded "$NH_TIMEOUT" "$NH_TMP/log" "$source"; rc=$?
     if [ "$rc" != 0 ]; then nh_filter < "$NH_TMP/log"; nh_note "[log read failed: exit=$rc; history unknown]"; NH_BROKEN=1; return; fi
     printf '$ grep -Ei '; nh_quote "$pattern"; printf ' < retained-log\n'
     grep -Ei "$pattern" "$NH_TMP/log" > "$NH_TMP/matches"; rc=$?
@@ -207,10 +254,11 @@ nh_log_match() {
         *) nh_note "[log filter failed: exit=$rc]"; NH_BROKEN=1;;
     esac
 }
-nh_execute() (
+# Call this in its own subshell: "nh_execute ID &" receives a cancellation directly.
+nh_execute() {
     . "$(nh_find "$1")"
     printf '\n=== %s %s ===\n' "$NH_ID" "$NH_NAME"
-    NH_BROKEN=0 NH_CHILD= NH_DEV= NH_PHY= NH_DEADLINE=
+    NH_BROKEN=0 NH_CHILD= NH_GUARD= NH_DEV= NH_PHY= NH_DEADLINE=
     if [ "$NH_PLAN" = 0 ]; then
         NH_TMP=$(mktemp -d "${TMPDIR:-/tmp}/nethelp.XXXXXX") || exit 3
         trap 'rm -rf "$NH_TMP"' EXIT
@@ -219,7 +267,7 @@ nh_execute() (
     nh_run
     [ "$NH_PLAN" = 1 ] || printf 'collection=%s (network outcomes are in command output)\n' "$(if [ "$NH_BROKEN" = 0 ]; then printf complete; else printf incomplete; fi)"
     [ "$NH_BROKEN" = 0 ] || exit 3
-)
+}
 nh_batch() {
     result=0
     if [ "$NH_PARALLEL" = 1 ]; then
@@ -296,7 +344,7 @@ nh_report() {
     sha256sum "$NH_OUTPUT"
     return "$report_result"
 }
-nh_dispatch() (
+nh_dispatch() {
     if [ "$NH_HELP" = 1 ]; then
         if [ -z "$NH_ITEMS" ]; then nh_menu; return; fi
         nh_select "$NH_ITEMS" || return 2
@@ -313,17 +361,8 @@ nh_dispatch() (
         *) NH_REPORT=0;;
     esac
     if [ "$NH_PLAN" = 1 ] && [ -z "$NH_OUTPUT" ]; then NH_REPORT=0; fi
-    if [ "$NH_PLAN" = 0 ] && ! command -v "${NETHELP_TIMEOUT_BIN:-timeout}" >/dev/null 2>&1; then
-        nh_error 'timeout is required for execution; help and --commands still work'; return 3
-    fi
-    if [ "$NH_PLAN" = 0 ]; then
-        printf '$ '; nh_quote "${NETHELP_TIMEOUT_BIN:-timeout}"; printf ' --version\n'
-        timeout_version=$("${NETHELP_TIMEOUT_BIN:-timeout}" --version 2>&1)
-        case "$timeout_version" in *'GNU coreutils'*) ;; *) nh_error 'GNU coreutils timeout is required; other timeout exit semantics are not supported'; return 3;; esac
-        printf '%s\n' "$timeout_version" | sed -n '1p'
-    fi
     if [ "$NH_REPORT" = 1 ] || [ -n "$NH_OUTPUT" ]; then nh_report; else nh_batch; fi
-)
+}
 nh_main() {
     umask 077
     nh_defaults
@@ -359,7 +398,10 @@ nh_main() {
             NH_HELP=0
             case "$choice" in 'help '*) NH_HELP=1; choice=${choice#help };; '-h '*) NH_HELP=1; choice=${choice#-h };; *' -h') NH_HELP=1; choice=${choice% -h};; esac
             NH_ITEMS=$choice
-            nh_dispatch
+            # Ctrl+C stops the running check and returns to this prompt.
+            trap : INT
+            (nh_dispatch)
+            trap - INT
         done
     fi
     return 0

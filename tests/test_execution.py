@@ -64,23 +64,50 @@ nh_run
             self.assertIn('rx_bytes_delta=600', r.stdout)
             self.assertIn('tx_errors_delta=unavailable (counter reset)', r.stdout)
 
+    @unittest.skipIf(os.name == 'nt', 'needs Unix signals and terminals')
     def test_cancellation_stops_the_active_command(self):
-        if os.name == 'nt':
-            self.skipTest('Unix signal/process-group acceptance requires a Unix host')
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / 'drill'
             marker = Path(d) / 'completed'
-            p.write_text('#!/bin/sh\nsleep 4\nprintf finished > "$NETHELP_TEST_MARKER"\n')
-            p.chmod(0o755)
-            env = {**os.environ, 'PATH': d + os.pathsep + os.environ.get('PATH', ''),
-                   'NETHELP_TEST_MARKER': str(marker)}
+            env = {**os.environ, **self.tools(d, drill=f'touch {d}/started; sleep 2; touch {marker}')}
             proc = subprocess.Popen([SHELL, str(ROOT / 'bin/nethelp'), '13'],
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
-            time.sleep(0.5)
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+            self.wait_for(Path(d) / 'started')
             proc.send_signal(signal.SIGTERM)
             proc.communicate(timeout=5)
-            time.sleep(4)
+            time.sleep(2.5)
             self.assertFalse(marker.exists(), 'Cancelled probe was left running')
+
+    @unittest.skipIf(os.name == 'nt', 'needs Unix signals and terminals')
+    def test_ctrl_c_in_the_menu_stops_the_check_and_returns_to_the_prompt(self):
+        import pty
+        with tempfile.TemporaryDirectory() as d:
+            marker = Path(d) / 'completed'
+            env = {**os.environ, **self.tools(d, drill=f'touch {d}/started; sleep 2; touch {marker}')}
+            pid, fd = pty.fork()
+            if pid == 0:
+                os.execve(SHELL, [SHELL, str(ROOT / 'bin/nethelp')], env)
+            os.write(fd, b'13\n')
+            self.wait_for(Path(d) / 'started')
+            os.write(fd, b'\x03')
+            time.sleep(2.5)
+            os.write(fd, b'help 7\nq\n')
+            output = b''
+            try:
+                while chunk := os.read(fd, 4096):
+                    output += chunk
+            except OSError:
+                pass
+            os.waitpid(pid, 0)
+            os.close(fd)
+            self.assertFalse(marker.exists(), 'Cancelled probe was left running')
+            self.assertIn(b'What it checks:', output)
+
+    def wait_for(self, path):
+        for _ in range(100):
+            if path.exists():
+                return
+            time.sleep(0.05)
+        self.fail(f'{path.name} never appeared')
 
     def test_filter_keeps_addresses_but_removes_actual_secret_fields(self):
         sample = ('address=192.0.2.7 mac=02:00:00:00:00:07\n'
@@ -102,13 +129,13 @@ nh_run
         with tempfile.TemporaryDirectory() as d:
             code = '''
 . "$1/lib/common.sh"
-NH_PLAN=0 NH_TIMEOUT=1 NH_TMP="$2" NH_BROKEN=0 NH_DEADLINE=
+NH_PLAN=0 NH_TIMEOUT=1 NH_TMP="$2" NH_BROKEN=0 NH_DEADLINE= NH_CHILD= NH_GUARD=
 nh_cmd sh -c 'echo before-timeout; sleep 5'
 printf 'broken=%s\\n' "$NH_BROKEN"
 '''
             r = shell(code, ROOT.as_posix(), Path(d).as_posix())
             self.assertIn('before-timeout', r.stdout)
-            self.assertIn('time limit reached', r.stdout)
+            self.assertIn('stopped after 1s', r.stdout)
             self.assertIn('broken=1', r.stdout)
 
     def test_all_retained_matching_logs_survive_beyond_old_caps(self):
@@ -117,7 +144,7 @@ printf 'broken=%s\\n' "$NH_BROKEN"
             p.write_text(''.join(f'DNS error event-{i}\n' for i in range(1200)), newline='\n')
             code = '''
 . "$1/lib/common.sh"
-NH_PLAN=0 NH_TIMEOUT=10 NH_TMP="$2" NH_BROKEN=0 NH_DEADLINE=
+NH_PLAN=0 NH_TIMEOUT=10 NH_TMP="$2" NH_BROKEN=0 NH_DEADLINE= NH_CHILD= NH_GUARD=
 nh_cmd cat "$3"
 '''
             r = shell(code, ROOT.as_posix(), Path(d).as_posix(), p.as_posix())
@@ -144,6 +171,42 @@ nh_cmd cat "$3"
             interactive = run('--interactive', input='27\n13\nq\n', env=env)
             self.assertEqual(interactive.returncode, 0, interactive.stderr)
             self.assertEqual(interactive.stdout.count('fixture-answer'), 1)
+
+    def tools(self, directory, **scripts):
+        for name, body in scripts.items():
+            p = Path(directory) / name
+            p.write_text('#!/bin/sh\n' + body + '\n', newline='\n')
+            p.chmod(0o755)
+        return {'PATH': directory + os.pathsep + os.environ.get('PATH', '')}
+
+    def test_link_checks_still_run_when_wan_has_no_address(self):
+        # netifd omits l3_device unless the WAN is up.
+        with tempfile.TemporaryDirectory() as d:
+            env = self.tools(d,
+                ubus='echo \'{"up": false, "pending": true, "proto": "dhcp", "device": "wan-nic"}\'',
+                jsonfilter='case "$*" in *@.device) echo wan-nic;; *) exit 1;; esac',
+                ethtool='echo "Link detected: no ($*)"')
+            r = run('4', env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('Link detected: no (wan-nic)', r.stdout)
+            self.assertIn("WAN 'wan' is not up", r.stdout)
+            self.assertNotIn('set --wan', r.stdout)
+
+    def test_unanswered_probe_is_a_finding_and_needs_no_timeout_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = self.tools(d, drill='exec sleep 30', timeout='echo unsupported; exit 9')
+            started = time.monotonic()
+            r = run('13', '--timeout', '1', env=env)
+            self.assertLess(time.monotonic() - started, 6)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('[no answer: stopped after 1s]', r.stdout)
+            self.assertIn('collection=complete', r.stdout)
+
+    def test_long_ping_is_not_cut_off_before_its_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = self.tools(d, ping='sleep 2; echo summary')
+            r = run('7', '--timeout', '1', '--count', '3', env=env)
+            self.assertIn('summary', r.stdout)
 
 if __name__ == '__main__':
     unittest.main()

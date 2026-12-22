@@ -12,3 +12,4 @@ private/
 reports/
 receipts/
 .env
+.backup-scratch/

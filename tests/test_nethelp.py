@@ -12,7 +12,6 @@ SHELL = os.environ.get('NETHELP_TEST_SHELL') or shutil.which('sh')
 if not SHELL and os.name == 'nt':
     SHELL = r'C:\Program Files\Git\bin\bash.exe'
 if os.name == 'nt':
-    os.environ.setdefault('NETHELP_TIMEOUT_BIN', 'C:/Program Files/Git/usr/bin/timeout.exe')
     os.environ['PATH'] = r'C:\Program Files\Git\usr\bin' + os.pathsep + os.environ.get('PATH', '')
 
 def run(*args, input=None, env=None):
@@ -23,12 +22,12 @@ def run(*args, input=None, env=None):
 
 class InterfaceTests(unittest.TestCase):
     def test_help_is_offline_and_equivalent_in_both_positions(self):
-        outputs = [run(*args) for args in [('help', '7'), ('-h', '7'), ('7', '-h')]]
+        outputs = [run(*args) for args in [('help', '7'), ('-h', '7'), ('7', '-h'), ('help', '07')]]
         for r in outputs:
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn('What it checks:', r.stdout)
             self.assertIn('Does not prove:', r.stdout)
-            self.assertNotIn('$ timeout', r.stdout)
+            self.assertNotIn('$ ping', r.stdout)
         self.assertEqual(outputs[0].stdout, outputs[1].stdout)
         self.assertEqual(outputs[1].stdout, outputs[2].stdout)
 

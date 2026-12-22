@@ -6,7 +6,7 @@ Nethelp is a small, read-only collection of outage diagnostics. Choose a check, 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.0.0-rc1 — release candidate.** Installation, the interactive menu and the router-status diagnostic have been verified on an OpenWrt router. Not every diagnostic or supported configuration has been exercised on real hardware.
+Version: **3.0.0-rc2 — release candidate.** Its tests simulate a WAN without an address, a DNS server that never answers, and an OpenWrt upgrade, using stand-in tools on a development computer. This version has not yet been run on OpenWrt itself.
 
 License: [GNU GPLv3](LICENSE), preserving the license selected for the repository.
 
@@ -149,14 +149,16 @@ Defaults: logical WAN **wan**; L3/physical devices discovered from its ubus stat
 
 A secondary resolver is disabled until specified. Its default port is 54 if enabled. The selected WAN is not inferred from every VPN/default route: choose --wan for another logical uplink. Gateway ping shows the route actually selected for the target; that may be a VPN rather than the named WAN. Device overrides do not rewrite routing. --interface binds ping and selects device-oriented checks; other protocols use existing system routing unless their displayed command says otherwise.
 
-**--count** 1–20 (default 3), **--timeout** 1–60 seconds per command (default 10), **--interval** 1–60 seconds (default 5), **--seconds** 1–300 seconds for the watch (default 30). A multi-command diagnostic can take longer than one timeout. The watch bounds its own observation window using monotonic uptime; process cleanup may add up to two seconds.
+**--count** 1–20 (default 3), **--timeout** 1–60 seconds per command (default 10; ping, mtr and curl get longer when their own settings need it), **--interval** 1–60 seconds (default 5), **--seconds** 1–300 seconds for the watch (default 30). A multi-command diagnostic can take longer than one timeout. The watch bounds its own observation window using monotonic uptime; process cleanup may add up to two seconds.
 
 ## Understanding the output
 
 Each section starts with its number/name, then dollar-prefixed commands and native output. Nonzero command exits remain visible.
 
 - **collection=complete** means collection finished without a detected collector error. It does **not** mean Internet access is healthy.
-- **collection=incomplete**, unavailable-command markers or time-limit markers mean some requested evidence could not be obtained.
+- **collection=incomplete** means some evidence could not be collected: a tool is missing, or a local command failed or was stopped early.
+- **[no answer: stopped after 10s]** means the network or server did not reply in time. That is a finding, not a fault in Nethelp.
+- **WAN 'wan' is not up** means OpenWrt has no connection or address on that interface. Checks 2, 4, 5, 6, 21 and 22 then examine its network adapter instead.
 - A normal failed network probe is evidence, not automatically a broken collector.
 - Empty or unavailable logs are labelled as such. Nethelp searches the **whole retained log**, not an arbitrary last 100/500 lines, but cannot recover overwritten records.
 - Some old ip/ethtool implementations lack an option. Their errors stay visible; do not interpret them as an empty table.
@@ -182,13 +184,13 @@ Reports use private permissions. Existing reports are never overwritten; a faile
 The public repository contains source, documentation and synthetic tests—not anyone's private configuration, receipts, logs, keys or network inventory. Do not commit those files, screenshots or an entire router-management workspace.
 
 For a chatbot that does not know Nethelp, give it this repository URL and the version:
-> I use Nethelp 3.0.0-rc1 from https://github.com/YiftahCooper/nethelp. I can SSH into the OpenWrt router, but Internet is down/slow/intermittent. Read the README and the linked diagnostic source. Ask for the smallest useful selection, and distinguish missing evidence from a healthy result.
+> I use Nethelp 3.0.0-rc2 from https://github.com/YiftahCooper/nethelp. I can SSH into the OpenWrt router, but Internet is down/slow/intermittent. Read the README and the linked diagnostic source. Ask for the smallest useful selection, and distinguish missing evidence from a healthy result.
 
 A chatbot cannot automatically know a private/local tool or necessarily browse GitHub. If it cannot open the repository, paste the relevant **nethelp help ITEM** output and diagnostic module. Keep the README on your laptop/router so it remains accessible without Internet.
 
 ## Installation and updates
 
-Runtime: **POSIX sh/BusyBox ash**, standard OpenWrt utilities, and **GNU coreutils timeout** with **-k**. No Python, Node, web UI or background daemon is needed on the router.
+Runtime: **POSIX sh/BusyBox ash** and standard OpenWrt utilities. No Python, Node, web UI or background daemon is needed on the router.
 
 Optional tools are used by individual checks: **ubus/jsonfilter**, **ip**, **ethtool**, **lsusb**, **drill**, **curl**, **openssl**, **mtr**, **tracepath**, **nft**, **conntrack**, **tc**, and **vnstat**. **netcat-openbsd** supplies the confirmed **nc -z** TCP probe; a BusyBox nc without that option is labelled unsupported. Thermal and Raspberry Pi power tools are optional. Missing optional tools do not prevent help or unrelated checks.
 
@@ -201,32 +203,38 @@ To obtain the source with Git:
 git clone https://github.com/YiftahCooper/nethelp.git
 cd nethelp
 ~~~
-Alternatively, use GitHub's **Code → Download ZIP**, extract it, and copy the extracted directory to the router. GitHub-generated source archives may use a directory name such as **nethelp-main**. Only archives made with this project's builder use **nethelp-3.0.0-rc1** and include **SHA256SUMS**.
+Alternatively, use GitHub's **Code → Download ZIP**, extract it, and copy the extracted directory to the router. GitHub-generated source archives may use a directory name such as **nethelp-main**. Only archives made with this project's builder use **nethelp-3.0.0-rc2** and include **SHA256SUMS**.
 
 On the router, in its **SSH shell as root**, enter the cloned or extracted Nethelp directory and run:
 ~~~sh
 sh install.sh
 ~~~
-There are no prompts. The installer prints the installed command, check result, backup location and an exact rollback command. It should take seconds on a typical router; it does not run Internet probes. If it reports a failure, read that error rather than proceeding as though the upgrade succeeded.
+There are no prompts. The installer prints the installed command, the check result and an exact undo command. It runs no Internet probes. If it reports a failure, the previous command is still in place.
 
-The installer copies all 33 diagnostic modules, the shared runner, README, licence and example configuration to a private installation directory under **/usr/lib/nethelp-releases/**. It verifies copied bytes, shell syntax, help and a harmless local command through the real timeout/output runner. Then it replaces **/usr/bin/nethelp** with a launcher in one rename and checks help again. A failed post-switch check automatically restores the previous launcher.
+The installer copies everything to a new directory, checks the shell syntax and runs one harmless local command through the real runner. Only then does it move the copy to **/usr/lib/nethelp/** and replace the launcher, **/usr/bin/nethelp**. If the new command does not start, the previous one is put back automatically.
 
-The previous launcher is backed up. Old modules and older installation directories remain untouched, so that backup can still run. **/etc/nethelp.conf**, reports, router settings, packages and network services are not changed. No reboot or observation period is required. Runtime files are copied out of the checkout, so a later **git pull** cannot silently alter the active command. After obtaining an update, run **sh install.sh** again to activate it.
+**/etc/nethelp.conf**, reports, router settings, packages and network services are not changed. No reboot is needed. Runtime files are copied out of the checkout, so a later **git pull** does not alter the active command. After obtaining an update, run **sh install.sh** again to activate it.
 
-Use the exact **rollback=sh '.../rollback.sh'** command printed by your installation if you want the previous command back. It refuses to undo a newer installation or an independently changed launcher. A fresh installation with no previous command rolls back by removing only the launcher. Backups are not automatically deleted; do not remove an older directory while a retained launcher depends on it.
+To return to the version you had before, run **sh /usr/lib/nethelp/install.sh --undo**. One previous version is kept, in **/usr/lib/nethelp.previous/**.
 
-An interrupted install keeps its evidence and recovery script under its installation directory. Before the launcher switch, the old command is unchanged; after the switch, it points to a complete copy. A power cut or SIGKILL cannot run the cleanup trap: after confirming no installer is still running, remove the empty **/usr/lib/nethelp-releases/install.lock** directory with **rmdir**, then rerun the installer or use that installation's rollback script. This is an exceptional recovery step, not part of normal installation. Atomic rename protects against partial file sets, not arbitrary storage corruption.
+### OpenWrt upgrades
+
+An OpenWrt upgrade replaces the whole system and keeps only the files on its keep lists. The installer adds **/lib/upgrade/keep.d/nethelp**, which keeps the command, its files, **/etc/nethelp.conf** and that list itself. This works when you upgrade with settings kept. To see it on the router, run:
+~~~sh
+sysupgrade -l | grep nethelp
+~~~
+Versions before 3.0.0-rc2 did not do this, so an upgrade removed them and left a launcher that fails. Install again to repair it. The optional tools listed above are separate packages: Attended Sysupgrade includes them in the new system, but a plain firmware image does not.
 
 For a non-system installation, use **sh install.sh --prefix /an/existing/writable/directory** and run its **bin/nethelp**. Keep this directory private and owned by the account that will execute Nethelp. The normal router installation is root-owned and intended for root's diagnostic sessions.
 
-For inspection without installation, the release archive contains one top-level **nethelp-3.0.0-rc1/** directory. You can run **sh bin/nethelp help 7** directly from it. A supplied **SHA256SUMS** is checked during installation; a Git checkout without that manifest is treated as the source you selected. A checksum verifies consistency, not the trustworthiness of the source: obtain code from the intended repository/release and inspect it before running as root.
+For inspection without installation, the release archive contains one top-level **nethelp-3.0.0-rc2/** directory. You can run **sh bin/nethelp help 7** directly from it. A supplied **SHA256SUMS** is checked during installation; a Git checkout without that manifest is treated as the source you selected. A checksum verifies consistency, not the trustworthiness of the source: obtain code from the intended repository/release and inspect it before running as root.
 
 Offline tests and one live installation/basic diagnostic check do not guarantee compatibility with every router. The project does not self-update or download code during installation.
 
 ## Source and verification
 
 - [bin/nethelp](bin/nethelp): entry point.
-- [install.sh](install.sh): standalone install/update, automatic backup and local checks.
+- [install.sh](install.sh): install, update, undo and local checks.
 - [diagnostics/](diagnostics/): one directly accessible file per menu entry.
 - [lib/common.sh](lib/common.sh): selection, config, bounded execution, filtering and reporting.
 - [tests/](tests/): offline regressions; fake DNS programs never contact real resolvers.
@@ -238,6 +246,6 @@ Development tests require Python 3 on the **development computer**, not the rout
 python -m unittest discover -s tests -v
 python tools/build.py --output-dir ../dist
 ~~~
-NETHELP_TEST_SHELL selects another shell. For a BusyBox executable the suite invokes its ash applet. NETHELP_TIMEOUT_BIN can select a GNU timeout executable. These are local developer/environment overrides, never downloaded or enabled by Nethelp.
+NETHELP_TEST_SHELL selects another shell. For a BusyBox executable the suite invokes its ash applet. This is a developer setting, never enabled by Nethelp.
 
 Offline tests do not prove your NIC, ISP, DNS servers or router package versions work. Live acceptance is a separate, small supervised step—not another 24-hour gate for a read-only script.
