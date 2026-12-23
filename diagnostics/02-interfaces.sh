@@ -6,8 +6,7 @@ NH_LOOK='Device mapping, carrier, MTU, IPv4/IPv6 addresses and bridge membership
 NH_LIMIT='An UP interface or an address does not prove Internet access.'
 nh_run() {
     nh_wan
-    nh_cmd ip -d -s link show
+    nh_ip_counters
     nh_cmd ip address show
-    nh_optional bridge link show
-    nh_optional bridge vlan show
+    nh_bridges
 }

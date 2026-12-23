@@ -8,7 +8,7 @@ Nethelp is a numbered set of read-only network checks for an OpenWrt router. It 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.1.1.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
+Version: **3.1.2.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
 
 License: [GNU GPLv3](LICENSE).
 
@@ -81,7 +81,7 @@ Each file holds one check: its explanation and its exact commands.
 | 5 | [wan-errors](diagnostics/05-wan-errors.sh) | WAN counters, receive processing and CPU steering state. |
 | 6 | [gateway-ping](diagnostics/06-gateway-ping.sh) | Selected next-hop neighbour state and a bounded ping. |
 | 7 | [public-ping](diagnostics/07-public-ping.sh) | Bounded ICMP reachability to a chosen target. |
-| 8 | [tcp443](diagnostics/08-tcp443.sh) | A TCP connection without DNS, TLS or HTTP. |
+| 8 | [tcp443](diagnostics/08-tcp443.sh) | A TCP connection without DNS or TLS. |
 | 9 | [https-timing](diagnostics/09-https-timing.sh) | Verified HTTPS with DNS, TCP, TLS and response timings. |
 | 10 | [mtr](diagnostics/10-mtr.sh) | A finite hop-by-hop path report. |
 | 11 | [mtu-path](diagnostics/11-mtu-path.sh) | Whether full-size packets get through, or only small ones. |
@@ -176,6 +176,7 @@ Each section starts with its number/name, then dollar-prefixed commands and nati
 - **WAN 'wan' is not up** means OpenWrt has no connection or address on that interface. Checks 2, 4, 5, 6, 21 and 22 then examine its network adapter instead.
 - **DIFFERENT** in check 34 marks a changed fact, not a cause. Times and loads vary, so they are marked only when a number became "no reply" or the other way round.
 - Quick lookups, such as finding the WAN device, are not shown unless they fail. Check 29 shows the full WAN status.
+- **[and 359 more like it ...]** in a log check stands for repeated lines that differ only in time. **--entries** shows every one.
 - **[the router started at ...]** under a log means the lines dated earlier have a wrong date. Many routers have no clock battery, so they log false dates until they reach a time server.
 - Empty or unavailable logs are labelled as such. Nethelp searches the **whole retained log**, not an arbitrary last 100/500 lines, but cannot recover overwritten records.
 - Some old ip/ethtool implementations lack an option. Their errors stay visible; do not interpret them as an empty table.

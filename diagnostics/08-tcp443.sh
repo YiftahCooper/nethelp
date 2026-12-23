@@ -1,6 +1,6 @@
 NH_ID=8
 NH_NAME='tcp443'
-NH_SUMMARY='A TCP connection without DNS, TLS or HTTP.'
+NH_SUMMARY='A TCP connection without DNS or TLS.'
 NH_WHEN='Ping fails or you need to isolate TCP reachability from DNS and certificates.'
 NH_LOOK='TCP connect success, refusal or timeout for a numeric --target and --port.'
 NH_LIMIT='An open TCP port does not prove TLS, DNS, HTTP or other sites work.'

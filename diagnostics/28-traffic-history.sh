@@ -7,19 +7,21 @@ NH_LIMIT='Historical totals are not live speed. RAM-backed history is lost on re
 nh_run() {
     nh_wan || return
     nh_optional pidof vnstatd
-    nh_capture vnstat --json -i "$NH_DEV"
+    # The full history is long, so print the summary and read exact totals from the JSON.
+    nh_optional vnstat -i "$NH_DEV"
+    nh_quiet vnstat --json -i "$NH_DEV"
     [ "$NH_PLAN" = 0 ] || { nh_cmd jsonfilter -i '<vnstat-json>' -e '@.interfaces[0]'; return; }
     [ "$NH_CAPTURE_RC" = 0 ] || { nh_note '[traffic history unavailable]'; NH_BROKEN=1; return; }
     printf '%s\n' "$NH_DATA" > "$NH_TMP/vnstat.json"
-    nh_capture jsonfilter -i "$NH_TMP/vnstat.json" -e '@.interfaces[0].name' -e '@.interfaces[0].created.timestamp' -e '@.interfaces[0].updated.timestamp' -e '@.interfaces[0].traffic.total.rx' -e '@.interfaces[0].traffic.total.tx'
+    nh_quiet jsonfilter -i "$NH_TMP/vnstat.json" -e '@.interfaces[0].name' -e '@.interfaces[0].created.timestamp' -e '@.interfaces[0].updated.timestamp' -e '@.interfaces[0].traffic.total.rx' -e '@.interfaces[0].traffic.total.tx'
     values=$NH_DATA
     name=$(printf '%s\n' "$values" | sed -n '1p')
     created=$(printf '%s\n' "$values" | sed -n '2p')
     updated=$(printf '%s\n' "$values" | sed -n '3p')
     rx=$(printf '%s\n' "$values" | sed -n '4p')
     tx=$(printf '%s\n' "$values" | sed -n '5p')
-    case "$created:$updated:$rx:$tx" in *[!0-9:]*) nh_note '[unrecognized vnStat counters/timestamps; raw JSON above retained]'; NH_BROKEN=1; return;; esac
-    [ -n "$created" ] && [ -n "$updated" ] && [ -n "$rx" ] && [ -n "$tx" ] && [ "$name" = "$NH_DEV" ] || { nh_note '[incomplete or wrong-interface history; raw JSON retained]'; NH_BROKEN=1; return; }
+    case "$created:$updated:$rx:$tx" in *[!0-9:]*) nh_note '[unrecognized vnStat counters/timestamps; see: vnstat --json]'; NH_BROKEN=1; return;; esac
+    [ -n "$created" ] && [ -n "$updated" ] && [ -n "$rx" ] && [ -n "$tx" ] && [ "$name" = "$NH_DEV" ] || { nh_note '[incomplete or wrong-interface history; see: vnstat --json]'; NH_BROKEN=1; return; }
     nh_capture date +%s
     now=$NH_DATA
     case "$now" in ''|*[!0-9]*) nh_note '[current time unavailable]'; return;; esac

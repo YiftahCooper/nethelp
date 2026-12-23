@@ -77,6 +77,7 @@ dnsmasq -d --port=53 --listen-address=127.0.0.1 --bind-interfaces --resolv-file=
 wan_up() { ubus call network.interface.wan status 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null | grep -qx true; }
 if [ "$CASE" = no-address ]; then sleep 4; else n=0; until wan_up || [ $n = 12 ]; do sleep 1; n=$((n+1)); done; sleep 2; fi
 echo "9999999999 02:00:00:00:00:07 192.0.2.7 kettle *" > /tmp/dhcp.leases
+echo 1 > /proc/sys/net/ipv4/ip_forward
 sh /src/install.sh > /tmp/install.log || cat /tmp/install.log
 nethelp set access-point 192.0.2.2 >/dev/null
 [ "$CASE" = no-address ] || nethelp save > /tmp/save.log
@@ -85,5 +86,7 @@ case $CASE in
     dead-dns) kill $($I pgrep -f isp.conf);;
     no-forwarding) for a in 1.1.1.1 9.9.9.9 198.51.100.80; do $I ip addr del $a/32 dev lo; $I ip route add blackhole $a/32; done;;
     blocked-443) $I nft 'add table inet t; add chain inet t i { type filter hook input priority 0; }; add rule inet t i tcp dport 443 drop';;
+    # A package update can switch ip to the small BusyBox one, with the full one still there or not.
+    healthy-more|small-ip) ln -sf ../bin/busybox /sbin/ip; [ "$CASE" = healthy-more ] || rm /usr/libexec/ip-full;;
     no-access-point) ip netns exec home ip link set ap0 down; sleep 1;;
 esac

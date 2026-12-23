@@ -6,7 +6,7 @@ NH_LOOK='Driver and kernel errors, missed packets and softnet drops; use 21 for 
 NH_LIMIT='Cumulative counters do not prove errors are happening now.'
 nh_run() {
     nh_wan || return
-    nh_cmd ip -s link show dev "$NH_DEV"
+    nh_ip_counters "$NH_DEV"
     nh_cmd ethtool -S "$NH_PHY"
     nh_cmd cat /proc/net/softnet_stat
     nh_cmd cat /proc/interrupts

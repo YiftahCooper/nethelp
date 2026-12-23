@@ -8,9 +8,14 @@ nh_run() {
     nh_cmd date -u
     nh_cmd uptime
     nh_cmd cat /etc/openwrt_release
-    nh_cmd find /etc -type f -mtime "-$NH_DAYS" -exec ls -l '{}' +
+    nh_cmd find /etc -type f ! -path '/etc/ssl/certs/*' -mtime "-$NH_DAYS" -exec ls -l '{}' +
     packages=/lib/apk/packages; [ -d "$packages" ] || packages=/usr/lib/opkg/info
     nh_cmd find "$packages" -name '*.list' -mtime "-$NH_DAYS"
+    # The package log says from which version to which. It is lost on restart.
+    if [ "$NH_PLAN" = 1 ] || [ -f /var/log/apk.log ]; then
+        nh_cmd ls -l /var/log/apk.log
+        nh_cmd grep -E '^Running|^\([0-9]+/[0-9]+\)|^ERROR' /var/log/apk.log
+    fi
     [ "$NH_PLAN" = 0 ] || { nh_cmd uci changes; return; }
     # Values can be passwords, so show only the names of pending settings.
     nh_quiet uci changes

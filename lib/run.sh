@@ -20,7 +20,8 @@ nh_filter() {
     awk '
       /-----BEGIN .*PRIVATE KEY-----/ {key=1; print "[private key removed]"; next}
       key {if (/-----END .*PRIVATE KEY-----/) key=0; next}
-      { low=tolower($0) }
+      # The file name /etc/passwd is not a password.
+      { low=tolower($0); gsub(/\/etc\/passwd/, "", low) }
       low ~ /(password|passwd|passphrase|psk|authorization|cookie|token|api.key|private.key|secret)[[:space:]_":=]/ {
         print "[credential-bearing line removed]"; next
       }
@@ -126,6 +127,27 @@ nh_quiet() { NH_QUIET=1; nh_capture "$@"; NH_QUIET=0; return "$NH_CAPTURE_RC"; }
 nh_optional() {
     if [ "$NH_PLAN" = 1 ] || command -v "$1" >/dev/null 2>&1; then nh_cmd "$@"; else nh_note "[optional command unavailable: $1]"; fi
 }
+# Show a log line that keeps returning once, with how often it came on each day.
+# Only times, process numbers and local port numbers may differ between them.
+nh_group_lines() {
+    if [ "$NH_ENTRIES" = 1 ]; then cat "$1"; return; fi
+    awk '
+        function same(line) {
+            sub(/^[A-Z][a-z][a-z] [A-Z][a-z][a-z] [ 0-9][0-9] [0-9:]+ [0-9]+ /,"",line)
+            gsub(/[0-9]+\/[0-9]+\/[0-9]+ [0-9]+:[0-9]+:[0-9.]+/,"",line)
+            gsub(/\[ *[0-9.]+\]/,"",line); gsub(/:[0-9]+->/,"->",line)
+            return line
+        }
+        {k=same($0)}
+        FNR==NR {count[k]++; last[k]=substr($0,1,24); day=substr($0,5,6)
+            if(day!=now[k]) {if(today[k]) days[k]=days[k] now[k] ": " today[k] ", "; now[k]=day; today[k]=0}
+            today[k]++; next}
+        count[k]<=3 {print; next}
+        !(k in shown) {shown[k]=1; print; grouped=1
+            printf "    [and %d more like it, last %s. By day: %s%s: %d]\n", count[k]-1, last[k], days[k], now[k], today[k]}
+        END {if(grouped) print "[repeated lines are counted, not shown; --entries shows every line]"}
+    ' "$1" "$1"
+}
 # Without a clock battery, a router logs false dates until it reaches a time server.
 nh_false_dates() {
     read -r up ignored < /proc/uptime
@@ -145,7 +167,7 @@ nh_log_match() {
     printf '$ grep -Ei '; nh_quote "$pattern"; printf ' < retained-log\n'
     grep -Ei "$pattern" "$NH_TMP/log" > "$NH_TMP/matches"; rc=$?
     case "$rc" in
-        0) nh_filter < "$NH_TMP/matches"; [ "$source" != logread ] || nh_false_dates;;
+        0) nh_group_lines "$NH_TMP/matches" | nh_filter; [ "$source" != logread ] || nh_false_dates;;
         1) nh_note 'No matching event found in the retained log; this does not prove it never happened.';;
         *) nh_note "[log filter failed: exit=$rc]"; NH_BROKEN=1;;
     esac

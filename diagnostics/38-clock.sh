@@ -16,5 +16,5 @@ nh_run() {
         else nh_note '[no server time received; the clock could not be compared]'; fi
     fi
     nh_optional uci -q show system.ntp
-    nh_log_match logread 'ntp|sysfixtime|clock.*(step|change)|time.*sync'
+    nh_log_match logread '(^|[^a-z])(s?ntpd?|sysntpd|chronyd?|sysfixtime)([^a-z]|$)|clock.*(step|chang)|time (sync|step|set)'
 }

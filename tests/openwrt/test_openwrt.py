@@ -9,6 +9,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import signal
 import subprocess
 import tempfile
 import time
@@ -23,6 +24,7 @@ CASES = {
     'healthy-more': ['1', '2', '3', '5', '9', '11 --target 198.51.100.130', '12', '15', '16', '18', '19', '20'],
     'healthy-slow': ['10', '32 --seconds 4 --interval 2'],
     'healthy-rest': ['22', '23', '24', '25', '28', '30', '31', '33 --client 192.0.2.7', '37', '39', '27', '26 7'],
+    'small-ip': ['2', '5', '7', '33 --client 192.0.2.7', '34'],
     'no-address': ['down', 'save', '34'],
     'unplugged': ['down', '34', '22'],
     'dead-dns': ['13', '34', '40'],
@@ -64,8 +66,9 @@ class NetworkTests(unittest.TestCase):
         self.check('healthy', '14', 'found dnsmasq on port 54')
         self.check('healthy', '17', 'Verification: OK')
         self.check('healthy', '21 --interval 1', r'rx_bytes_delta=\d')
-        self.check('healthy', '35', '0% packet loss', 'lan_port=lan1 up')
-        self.check('healthy', '36', r'192\.0\.2\.7 +kettle', r'192\.0\.2\.2 +- +(REACHABLE|DELAY|STALE|PROBE) +lan1', code=None)
+        self.check('healthy', '35', '0% packet loss', r'lan_port=lan1 up.* tx_errors=0 .*transmit_stalls=0')
+        self.check('healthy', '36', r'192\.0\.2\.7 +kettle', r'192\.0\.2\.2 +\(access point\) +(REACHABLE|DELAY|STALE|PROBE) +lan1', code=None)
+        self.check('healthy-rest', '33 --client 192.0.2.7', r'route get 1\.1\.1\.1 from 192\.0\.2\.7 iif br-lan\n1\.1\.1\.1 from 192\.0\.2\.7 via', absent=['unreachable'])
         self.check('healthy', '38', r'router_clock_minus_server_seconds=-?[01]\n')
         self.check('healthy', '40', r'tcp=connected to 1\.1\.1\.1 port 853', r'tcp=connected to example\.com port 443',
                    r'tcp=no connection to 9\.9\.9\.9 port 8853', absent=['synthetic', 'hidden', 'someone'])
@@ -77,6 +80,13 @@ class NetworkTests(unittest.TestCase):
         for case in ('healthy-more', 'healthy-slow', 'healthy-rest'):
             for command in CASES[case]:
                 self.check(case, command, '===', code=3 if command in ('1', '28') else None if command == '39' else 0)
+
+    def test_busybox_ip_command_is_enough(self):
+        self.check('small-ip', '2', 'from /proc/net/dev', r'eth1: +\d', 'bridge name', absent=['Usage:', 'incomplete'])
+        self.check('small-ip', '5', 'from /proc/net/dev', absent=['Usage:'], code=None)
+        self.check('small-ip', '34', absent=['DIFFERENT', 'unknown'])
+        # With the full command still installed, it is used although ip now means BusyBox.
+        self.check('healthy-more', '2', 'RX:', absent=['Usage:', '/proc/net/dev'])
 
     def test_narrow_path_is_reported(self):
         self.check('healthy-more', '11 --target 198.51.100.130', 'mtu 1400')
@@ -147,17 +157,20 @@ class ProgramTests(unittest.TestCase):
     def test_copy_and_ctrl_c_in_a_login_shell(self):
         pid, fd = pty.fork()
         if pid == 0:
+            # A test started in the background by a script inherits a disabled Ctrl+C.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
             os.execvp('sh', ['sh', str(BOX), 'run', f'{RUN.name}/terminal', 'sh', '-c',
                              'sh /src/install.sh >/dev/null; export PS1="ROUTER# "; exec sh -i'])
-        seen = b''
+        seen, done = b'', 0  # everything read, and how much of it is dealt with
         def until(text, limit=15):
-            nonlocal seen
-            mark, end = len(seen), time.monotonic() + limit
-            while text not in seen[mark:]:
-                self.assertLess(time.monotonic(), end, seen[mark:].decode(errors='replace')[-800:])
+            nonlocal seen, done
+            end = time.monotonic() + limit
+            while text not in seen[done:]:
+                self.assertLess(time.monotonic(), end, f'no {text} in: ' + seen[-3000:].decode(errors='replace'))
                 if select.select([fd], [], [], 0.2)[0]:
                     seen += os.read(fd, 65536)
-            return seen[mark:]
+            start, done = done, seen.index(text, done) + len(text)
+            return seen[start:done]
         try:
             until(b'ROUTER# ')
             for command, inside in [(b'nethelp copy 12\n', b'=== 12 dns-listeners'), (b'nethelp copy help\n', b'For an AI agent')]:

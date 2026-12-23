@@ -114,6 +114,7 @@ nh_run
 
     def test_filter_keeps_addresses_but_removes_actual_secret_fields(self):
         sample = ('address=192.0.2.7 mac=02:00:00:00:00:07\n'
+                  'ujail -r /etc/passwd -r /etc/group\n'
                   'password=not-a-real-password\n'
                   'Authorization: Bearer synthetic-test-token\n'
                   'token=synthetic-bare-token\n'
@@ -126,6 +127,7 @@ nh_run
         self.assertIn('192.0.2.7', r.stdout)
         self.assertIn('02:00:00:00:00:07', r.stdout)
         self.assertIn('ordinary diagnostic output', r.stdout)
+        self.assertIn('ujail -r /etc/passwd', r.stdout)
         for secret in ['not-a-real-password', 'synthetic-test-token', 'synthetic-bare-token', 'synthetic-wifi-key', 'user:synthetic', 'synthetic-body']:
             self.assertNotIn(secret, r.stdout)
 
@@ -141,6 +143,26 @@ printf 'broken=%s\\n' "$NH_BROKEN"
             self.assertIn('before-timeout', r.stdout)
             self.assertIn('stopped after 1s', r.stdout)
             self.assertIn('broken=1', r.stdout)
+
+    def test_repeated_log_lines_are_counted_and_words_match_whole(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / 'log'
+            lines = [f'Mon Dec {14 + i // 6} 0{i % 6}:00:00 2026 user.notice AdGuardHome[{i}]: 2026/12/1{4 + i // 6} 0{i % 6}:00:00.1 [error] '
+                     f'upstream tls://192.0.2.7:853 read tcp 198.51.100.7:{40000 + i}->192.0.2.7:853: i/o timeout' for i in range(8)]
+            lines += ['Tue Dec 15 09:00:00 2026 user.notice AdGuardHome[1]: [error] upstream tls://192.0.2.8:853 timeout',
+                      'Tue Dec 15 09:00:01 2026 authpriv.info dropbear[4]: Child connection', 'Tue Dec 15 09:00:02 2026 kern.info kernel: Mountpoint-cache',
+                      'Tue Dec 15 09:00:03 2026 kern.warn kernel: DROP wan in']
+            log.write_text('\n'.join(lines) + '\n')
+            env = self.tools(d, logread=f'cat {log}')
+            out = run('23', env=env).stdout
+            self.assertEqual(out.count('192.0.2.7:853: i/o timeout'), 1, out)
+            self.assertIn('[and 7 more like it, last Mon Dec 15 01:00:00 2026. By day: Dec 14: 6, Dec 15: 2]', out)
+            self.assertIn('192.0.2.8', out)
+            self.assertEqual(run('23', '--entries', env=env).stdout.count('i/o timeout'), 8)
+            out = run('24', env=env).stdout
+            self.assertIn('DROP wan', out)
+            self.assertNotIn('dropbear', out)
+            self.assertNotIn('Mountpoint', run('38', env=env).stdout)
 
     def test_all_retained_matching_logs_survive_beyond_old_caps(self):
         with tempfile.TemporaryDirectory() as d:

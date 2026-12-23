@@ -78,12 +78,14 @@ nh_next_hop() {
 nh_tcp() {
     tcp_host=$1 tcp_port=$2
     case "$tcp_host" in *:*) tcp_host="[$tcp_host]" tcp_family=6;; *[!0-9.]*) tcp_family=$NH_FAMILY;; *) tcp_family=4;; esac
-    nh_cmd curl -q "-$tcp_family" --noproxy '*' -k --connect-timeout 4 --max-time 5 --silent --output /dev/null --write-out 'connect_seconds=%{time_connect}\n' "https://$tcp_host:$tcp_port/"
+    # Plain http, whatever the port: a TLS server then answers or hangs up at once
+    # instead of waiting. Only the connection matters here.
+    nh_cmd curl -q "-$tcp_family" --noproxy '*' --connect-timeout 4 --max-time 5 --silent --output /dev/null --write-out 'connect_seconds=%{time_connect}\n' "http://$tcp_host:$tcp_port/"
     [ "$NH_PLAN" = 0 ] || return 0
     case "$NH_RC" in
         126|127) return;;
         6) nh_note "tcp=the name $1 could not be resolved";;
-        *) if grep -q '^connect_seconds=.*[1-9]' "$NH_TMP/command"; then nh_note "tcp=connected to $1 port $2"
+        *) if grep -q '^connect_seconds=.*[1-9]' "$NH_TMP/command"; then nh_note "tcp=connected to $1 port $2$([ "$NH_RC" = 0 ] || echo ' (it hung up on the plain request, which is normal)')"
            else nh_note "tcp=no connection to $1 port $2"; fi;;
     esac
 }
@@ -94,7 +96,31 @@ nh_lan() {
     NH_LAN_DEV=$NH_DATA
     case "$NH_LAN_DEV" in ''|*[!a-zA-Z0-9_.:-]*) NH_LAN_DEV=; nh_note "[LAN '$NH_LAN' is not up; if yours has another name, use --lan NAME]"; return 1;; esac
 }
-nh_sys() { NH_DATA=; [ ! -r "$1" ] || read -r NH_DATA 2>/dev/null < "$1" || :; }
+# The shell's own read takes one byte at a time, and /proc/sys then gives only the first digit.
+nh_sys() { NH_DATA=; [ ! -r "$1" ] || NH_DATA=$(head -n 1 "$1" 2>/dev/null); }
+# A package update can switch "ip" to the small BusyBox one while a fuller one is
+# still installed. Then use that: it also shows counters and a reported mtu.
+nh_choose_ip() {
+    case "$(readlink -f "$(command -v ip)" 2>/dev/null)" in */busybox) ;; *) return 0;; esac
+    if [ -x /usr/libexec/ip-full ]; then ip() { /usr/libexec/ip-full "$@"; }
+    elif [ -x /usr/libexec/ip-tiny ]; then ip() { /usr/libexec/ip-tiny "$@"; }
+    fi
+}
+# Addresses and counters of all network devices, or of one.
+nh_ip_counters() {
+    if [ "$NH_PLAN" = 1 ] || ip -s link show dev lo > /dev/null 2>&1; then
+        if [ "$#" = 0 ]; then nh_cmd ip -d -s link show; else nh_cmd ip -s link show dev "$1"; fi
+        return
+    fi
+    nh_note '[the small BusyBox ip command has no counters, so they come from /proc/net/dev]'
+    if [ "$#" = 0 ]; then nh_cmd ip link show; else nh_cmd ip link show dev "$1"; fi
+    nh_cmd cat /proc/net/dev
+}
+nh_bridges() {
+    if [ "$NH_PLAN" = 1 ] || command -v bridge > /dev/null 2>&1; then
+        nh_cmd bridge link show; nh_cmd bridge vlan show
+    else nh_optional brctl show; fi
+}
 # One phrase for a network port, for example: up 1000Mb/s full
 nh_link() {
     [ -d "/sys/class/net/$1" ] || { echo missing; return; }

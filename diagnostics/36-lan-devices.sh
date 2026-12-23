@@ -17,13 +17,14 @@ nh_run() {
     fi
     leases=/tmp/dhcp.leases; [ -r "$leases" ] || leases=/dev/null
     touch "$NH_TMP/ports"
-    awk '
+    awk -v ap="$NH_ACCESS_POINT" '
         FILENAME ~ /ports$/ {port[$2]=$3; next}
         FILENAME ~ /macs$/ {if($1 ~ /^[0-9]+$/) on[$2]=port[$1]; next}
         FILENAME ~ /leases$/ {name[$3]=$4; mac[$3]=$2; if(!($3 in seen)) {seen[$3]="not seen"; list[++n]=$3}; next}
         $1 ~ /^fe80/ {next}
         NF {if(!($1 in seen)) list[++n]=$1; seen[$1]=$NF; for(i=1;i<NF;i++) if($i=="lladdr") mac[$1]=$(i+1)}
         END {
+            if(ap!="" && (name[ap]=="" || name[ap]=="*")) name[ap]="(access point)"
             printf "%-26s %-24s %-11s %s\n", "address", "name", "state", "port"
             for(i=1;i<=n;i++) {a=list[i]; m=mac[a]; printf "%-26s %-24s %-11s %s\n", a, (name[a]=="" || name[a]=="*") ? "-" : name[a], seen[a], on[m]=="" ? "-" : on[m]}
         }' "$NH_TMP/ports" "$NH_TMP/macs" "$leases" "$NH_TMP/neigh"

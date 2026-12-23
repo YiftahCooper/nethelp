@@ -227,6 +227,7 @@ nh_choose() {
 nh_main() {
     umask 077
     nh_defaults
+    nh_choose_ip
     prev=
     for arg in "$@"; do
         case "$arg" in help|-h|--help) NH_HELP=1;; esac
@@ -267,8 +268,9 @@ nh_main() {
         while printf '\nNext (a group, numbers, copy ..., help ..., menu, or q): '; IFS= read -r choice; do
             case "$choice" in q|quit|exit|0) break;; menu|help|-h|--help) nh_menu; continue;; '') continue;; esac
             # Ctrl+C stops the running check and returns to this prompt.
-            trap : INT
-            (nh_choose "$choice")
+            # One pressed before the check has started counts too.
+            stopped=0; trap 'stopped=1' INT
+            ([ "$stopped" = 1 ] || nh_choose "$choice")
             trap - INT
         done
     fi
