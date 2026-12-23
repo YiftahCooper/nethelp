@@ -30,6 +30,8 @@ CASES = {
     'dead-dns': ['13', '34', '40'],
     'no-forwarding': ['7 8', '34'],
     'blocked-443': ['7 8 9', '34'],
+    'vlan-lan': ['34', '35', '36', '21 --interval 1'],
+    'single-lan': ['34', '35', '36', '21 --interval 1'],
     'no-access-point': ['wifi', '34'],
 }
 
@@ -65,8 +67,8 @@ class NetworkTests(unittest.TestCase):
         self.check('healthy', '13', 'rcode: NOERROR')
         self.check('healthy', '14', 'found dnsmasq on port 54')
         self.check('healthy', '17', 'Verification: OK')
-        self.check('healthy', '21 --interval 1', r'rx_bytes_delta=\d')
-        self.check('healthy', '35', '0% packet loss', r'lan_port=lan1 up.* tx_errors=0 .*transmit_stalls=0')
+        self.check('healthy', '21 --interval 1', r'device=eth1 elapsed_seconds=[12] rx_bytes_delta=\d', r'device=lan1 .*transmit_stalls_delta=0')
+        self.check('healthy', '35', '0% packet loss', r'lan_port=lan1 up.* tx_errors=0 .*transmit_stalls=0', r'driver counters above zero.*: ', 'qdisc noqueue')
         self.check('healthy', '36', r'192\.0\.2\.7 +kettle', r'192\.0\.2\.2 +\(access point\) +(REACHABLE|DELAY|STALE|PROBE) +lan1', code=None)
         self.check('healthy-rest', '33 --client 192.0.2.7', r'route get 1\.1\.1\.1 from 192\.0\.2\.7 iif br-lan\n1\.1\.1\.1 from 192\.0\.2\.7 via', absent=['unreachable'])
         self.check('healthy', '38', r'router_clock_minus_server_seconds=-?[01]\n')
@@ -112,6 +114,13 @@ class NetworkTests(unittest.TestCase):
     def test_blocked_port(self):
         self.check('blocked-443', '7 8 9', '0% packet loss', 'tcp=no connection')
         self.check('blocked-443', '34', r'https_seconds +failed \(curl exit \d+\) .*DIFFERENT')
+
+    def test_lan_ports_are_found_with_vlans_or_without_a_bridge(self):
+        for case in ('vlan-lan', 'single-lan'):
+            self.check(case, '34', r'lan_port_lan1 +up', absent=['DIFFERENT'])
+            self.check(case, '35', r'lan_port=lan1 up', '0% packet loss')
+            self.check(case, '21 --interval 1', r'device=lan1 elapsed_seconds')
+        self.check('vlan-lan', '36', r'192\.0\.2\.2 +\(access point\) +\w+ +lan1', code=None)
 
     def test_access_point_gone(self):
         self.check('no-access-point', 'wifi', '100% packet loss', 'lan_port=lan1 down', code=None)

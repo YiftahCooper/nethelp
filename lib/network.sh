@@ -56,15 +56,21 @@ nh_find_secondary() {
 }
 nh_sample_counters() {
     dev=$1 destination=$2
-    : > "$destination"
-    nh_quiet date +%s; printf 'time %s\n' "$NH_DATA" >> "$destination"
-    nh_quiet cat /proc/sys/kernel/random/boot_id; printf 'boot %s\n' "$NH_DATA" >> "$destination"
-    nh_quiet cat "/sys/class/net/$dev/ifindex"; printf 'ifindex %s\n' "$NH_DATA" >> "$destination"
+    printf 'time %s\n' "$(date +%s)" > "$destination"
+    nh_sys /proc/sys/kernel/random/boot_id; printf 'boot %s\n' "$NH_DATA" >> "$destination"
+    nh_sys "/sys/class/net/$dev/ifindex"; printf 'ifindex %s\n' "$NH_DATA" >> "$destination"
     for metric in rx_bytes tx_bytes rx_packets tx_packets rx_errors tx_errors rx_dropped tx_dropped; do
-        nh_quiet cat "/sys/class/net/$dev/statistics/$metric"
-        case "$NH_DATA" in ''|*[!0-9]*) nh_note "[invalid sample: $metric]"; NH_BROKEN=1; return 1;; esac
+        nh_sys "/sys/class/net/$dev/statistics/$metric"
+        case "$NH_DATA" in ''|*[!0-9]*) nh_note "[no $metric counter for $dev]"; NH_BROKEN=1; return 1;; esac
         printf '%s %s\n' "$metric" "$NH_DATA" >> "$destination"
     done
+    nh_stalls "$dev"; printf 'transmit_stalls %s\n' "$NH_DATA" >> "$destination"
+}
+# How often the kernel found this port's sending side stuck, since it was created.
+nh_stalls() {
+    stalls=0
+    for queue in "/sys/class/net/$1/queues/"tx-*/tx_timeout; do nh_sys "$queue"; stalls=$((stalls + ${NH_DATA:-0})); done
+    NH_DATA=$stalls
 }
 # Sets NH_GATEWAY and NH_ROUTE_DEV for the route to the target.
 nh_next_hop() {
@@ -89,12 +95,18 @@ nh_tcp() {
            else nh_note "tcp=no connection to $1 port $2"; fi;;
     esac
 }
+# Sets NH_LAN_DEV, and NH_BRIDGE when the LAN is a bridge of several ports.
 nh_lan() {
+    NH_BRIDGE=
     nh_quiet ubus call "network.interface.$NH_LAN" status
     printf '%s\n' "$NH_DATA" > "$NH_TMP/lan.json"
     nh_quiet jsonfilter -i "$NH_TMP/lan.json" -e '@.l3_device'
     NH_LAN_DEV=$NH_DATA
     case "$NH_LAN_DEV" in ''|*[!a-zA-Z0-9_.:-]*) NH_LAN_DEV=; nh_note "[LAN '$NH_LAN' is not up; if yours has another name, use --lan NAME]"; return 1;; esac
+    # With VLANs the LAN is br-lan.1, for example, and its ports belong to br-lan.
+    for bridge in "$NH_LAN_DEV" "${NH_LAN_DEV%.*}"; do
+        [ ! -d "/sys/class/net/$bridge/brif" ] || { NH_BRIDGE=$bridge; break; }
+    done
 }
 # The shell's own read takes one byte at a time, and /proc/sys then gives only the first digit.
 nh_sys() { NH_DATA=; [ ! -r "$1" ] || NH_DATA=$(head -n 1 "$1" 2>/dev/null); }
@@ -130,7 +142,11 @@ nh_link() {
     nh_sys "/sys/class/net/$1/duplex"
     case "$link" in ''|-*) echo up;; *) echo "up ${link}Mb/s $NH_DATA";; esac
 }
-nh_ports() { for port in "/sys/class/net/$1/brif/"*; do [ ! -e "$port" ] || printf '%s\n' "${port##*/}"; done; }
+# The ports behind the LAN; call nh_lan first.
+nh_ports() {
+    [ -n "$NH_BRIDGE" ] || { printf '%s\n' "$NH_LAN_DEV"; return; }
+    for port in "/sys/class/net/$NH_BRIDGE/brif/"*; do [ ! -e "$port" ] || printf '%s\n' "${port##*/}"; done
+}
 nh_fact() { printf '%s\t%s\n' "$1" "${2:-unknown}" >> "$NH_FACTS"; }
 nh_ping_fact() {
     [ -n "$2" ] || { nh_fact "$1" 'nothing to ping'; return; }
@@ -167,7 +183,7 @@ nh_facts() {
     nh_fact gateway "${NH_GATEWAY:-none}"
     nh_wan_json '@["dns-server"][*]'; nh_fact provider_dns "$(printf '%s\n' "${NH_DATA:-none}" | tr '\n' ' ' | sed 's/ $//')"
     if nh_lan > /dev/null 2>&1; then
-        for port in $(nh_ports "$NH_LAN_DEV"); do nh_fact "lan_port_$port" "$(nh_link "$port")"; done
+        for port in $(nh_ports); do nh_fact "lan_port_$port" "$(nh_link "$port")"; done
     fi
     [ -z "$NH_ACCESS_POINT" ] || {
         if nh_quiet ping -n -c 2 -W 2 "$NH_ACCESS_POINT"; then nh_fact access_point answers; else nh_fact access_point 'no reply'; fi

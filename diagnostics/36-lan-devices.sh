@@ -9,10 +9,10 @@ nh_run() {
     nh_lan || return
     nh_quiet ip neigh show dev "$NH_LAN_DEV"; printf '%s\n' "$NH_DATA" > "$NH_TMP/neigh"
     : > "$NH_TMP/macs"
-    if [ -d "/sys/class/net/$NH_LAN_DEV/brif" ]; then
-        nh_quiet brctl showmacs "$NH_LAN_DEV"; printf '%s\n' "$NH_DATA" > "$NH_TMP/macs"
-        for port in $(nh_ports "$NH_LAN_DEV"); do
-            nh_sys "/sys/class/net/$NH_LAN_DEV/brif/$port/port_no"; printf 'port %s %s\n' "$((NH_DATA))" "$port" >> "$NH_TMP/ports"
+    if [ -n "$NH_BRIDGE" ]; then
+        nh_quiet brctl showmacs "$NH_BRIDGE"; printf '%s\n' "$NH_DATA" > "$NH_TMP/macs"
+        for port in $(nh_ports); do
+            nh_sys "/sys/class/net/$NH_BRIDGE/brif/$port/port_no"; printf 'port %s %s\n' "$((NH_DATA))" "$port" >> "$NH_TMP/ports"
         done
     fi
     leases=/tmp/dhcp.leases; [ -r "$leases" ] || leases=/dev/null

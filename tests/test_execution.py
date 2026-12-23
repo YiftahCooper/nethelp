@@ -52,8 +52,9 @@ for l in run options network main; do . "$1/lib/$l.sh"; done; NH_QUIET=0
 . "$1/diagnostics/21-counter-delta.sh"
 NH_PLAN=0 NH_TMP="$2" NH_INTERVAL=5
 nh_wan() { NH_DEV=test0; }
+nh_lan() { return 1; }
 nh_sample_counters() {
- case "$2" in */before) cp "$NH_TMP/sample-a" "$2";; */after) cp "$NH_TMP/sample-b" "$2";; esac
+ case "$2" in */before.test0) cp "$NH_TMP/sample-a" "$2";; */after.test0) cp "$NH_TMP/sample-b" "$2";; esac
 }
 nh_cmd() { :; }
 nh_quiet() { NH_DATA=$("$@"); }
@@ -61,7 +62,7 @@ nh_run
 '''
             r = shell(code, ROOT.as_posix(), directory.as_posix())
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn('elapsed_seconds=5', r.stdout)
+            self.assertIn('device=test0 elapsed_seconds=5', r.stdout)
             self.assertIn('rx_bytes_delta=600', r.stdout)
             self.assertIn('tx_errors_delta=unavailable (counter reset)', r.stdout)
 

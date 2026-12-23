@@ -8,7 +8,7 @@ Nethelp is a numbered set of read-only network checks for an OpenWrt router. It 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.1.2.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
+Version: **3.1.3.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
 
 License: [GNU GPLv3](LICENSE).
 
@@ -94,7 +94,7 @@ Each file holds one check: its explanation and its exact commands.
 | 18 | [firewall-nat](diagnostics/18-firewall-nat.sh) | Active firewall/NAT rules and selected routing context. |
 | 19 | [conntrack](diagnostics/19-conntrack.sh) | Connection-tracking occupancy and error statistics. |
 | 20 | [sqm](diagnostics/20-sqm.sh) | Configured SQM instances and all active queueing disciplines. |
-| 21 | [counter-delta](diagnostics/21-counter-delta.sh) | Two interface counter samples and changes between them. |
+| 21 | [counter-delta](diagnostics/21-counter-delta.sh) | Changes in the counters of the WAN and every LAN port over a few seconds. |
 | 22 | [wan-log](diagnostics/22-wan-log.sh) | Retained WAN, driver, DHCP and PPP events. |
 | 23 | [dns-log](diagnostics/23-dns-log.sh) | Retained DNS service errors, not browsing query history. |
 | 24 | [firewall-log](diagnostics/24-firewall-log.sh) | Already-recorded firewall drops and firewall service errors. |

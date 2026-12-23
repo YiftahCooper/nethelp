@@ -52,6 +52,12 @@ config interface 'wan'
 	option device 'eth1'
 	option proto 'dhcp'
 C
+case $CASE in
+    # The LAN as VLAN 1 of the bridge, as OpenWrt sets it up on many routers, or as one plain port.
+    vlan-lan) uci set network.lan.device=br-lan.1; uci add network bridge-vlan >/dev/null; uci set network.@bridge-vlan[0].device=br-lan
+        uci set network.@bridge-vlan[0].vlan=1; uci add_list network.@bridge-vlan[0].ports=lan1:u\*; uci commit network;;
+    single-lan) uci delete network.@device[0]; uci set network.lan.device=lan1; uci commit network;;
+esac
 uci set dhcp.@dnsmasq[0].port=54; uci commit dhcp
 mkdir -p /etc/adguardhome; cat > /etc/adguardhome/adguardhome.yaml <<C
 users:
