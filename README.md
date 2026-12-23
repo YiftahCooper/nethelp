@@ -8,7 +8,7 @@ Nethelp is a numbered set of read-only network checks for an OpenWrt router. It 
 
 It does **not** repair your network, restart services, renew leases, change firewall rules, upgrade packages or upload reports. It is not a speed-test service or a background monitor.
 
-Version: **3.1.0.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
+Version: **3.1.1.** Every check is tested on OpenWrt 25.12.6 in an isolated copy, with a pretend provider that fails in different ways. Parts that need real hardware (USB adapter, temperature, power) can only be proven on a real router.
 
 License: [GNU GPLv3](LICENSE).
 
@@ -157,7 +157,7 @@ It verifies a TLS handshake, not a DNS transaction. It is not a DoH test.
 
 ### Local configuration
 
-**nethelp set OPTION VALUE** writes to **/etc/nethelp.conf**. You can also edit that file; see [the example](config/nethelp.conf.example). Or select another file with **--config FILE**. Configuration is plain key=value data, **not executable shell**. Do not put credentials in it. No configuration is loaded from the current directory.
+**nethelp set OPTION VALUE** writes to **/etc/nethelp.conf**. You can also edit that file; see [the example](config/nethelp.conf.example). Or select another file with **--config FILE**. Configuration is plain key=value data, **not executable shell**. Do not put credentials in it. No configuration is loaded from the current directory. An unusable line in **/etc/nethelp.conf** is reported and skipped, so it cannot block a check; a file named with **--config** must be correct.
 
 Precedence: **CLI override → local config → runtime device discovery → documented default**.
 
@@ -176,6 +176,7 @@ Each section starts with its number/name, then dollar-prefixed commands and nati
 - **WAN 'wan' is not up** means OpenWrt has no connection or address on that interface. Checks 2, 4, 5, 6, 21 and 22 then examine its network adapter instead.
 - **DIFFERENT** in check 34 marks a changed fact, not a cause. Times and loads vary, so they are marked only when a number became "no reply" or the other way round.
 - Quick lookups, such as finding the WAN device, are not shown unless they fail. Check 29 shows the full WAN status.
+- **[the router started at ...]** under a log means the lines dated earlier have a wrong date. Many routers have no clock battery, so they log false dates until they reach a time server.
 - Empty or unavailable logs are labelled as such. Nethelp searches the **whole retained log**, not an arbitrary last 100/500 lines, but cannot recover overwritten records.
 - Some old ip/ethtool implementations lack an option. Their errors stay visible; do not interpret them as an empty table.
 - AQM drops/HTB overlimits can be intentional. Driver receive errors, kernel drops and SQM drops are different counters.
@@ -245,6 +246,7 @@ Tests need Python 3 on a development computer, not on the router:
 ~~~sh
 python3 -m unittest discover -s tests          # no network, stand-in tools
 sh tests/openwrt/box.sh prepare                # once: download OpenWrt (Linux, bubblewrap)
-python3 tests/openwrt/test_openwrt.py          # every check on real OpenWrt
+python3 tests/openwrt/test_openwrt.py NetworkTests &   # every check on real OpenWrt
+python3 tests/openwrt/test_openwrt.py ProgramTests; wait   # upgrades, copy, cancelling
 ~~~
 The second suite installs Nethelp in isolated copies of OpenWrt and breaks a pretend provider: no address, unplugged, dead DNS, nothing forwarded, a blocked port, a narrow path and a missing access point. It also replays an OpenWrt upgrade. Its copies stay in **.backup-scratch/openwrt**, about 300 MB per run; delete that folder when you are done. One test keeps private addresses and paths out of this repository.

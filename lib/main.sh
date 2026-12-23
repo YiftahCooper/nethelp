@@ -167,12 +167,14 @@ nh_save() {
     trap 'rm -rf "$NH_TMP"' EXIT; trap nh_cancel INT TERM HUP
     nh_note 'Looking at the network (up to half a minute) ...'
     nh_facts "$NH_TMP/facts"
-    tr '\t' ' ' < "$NH_TMP/facts"
+    tr '\t' ' ' < "$NH_TMP/facts" | sed 's/^~//'
     if ! grep -Eq '^~(ping_internet_ms|https_seconds).[0-9]' "$NH_TMP/facts"; then
         nh_error 'Not saved: the Internet does not seem to work now. Save on a good day.'; return 3
     fi
     mkdir -p "$NH_STATE" && cp "$NH_TMP/facts" "$NH_STATE/good-day.new" && mv "$NH_STATE/good-day.new" "$NH_STATE/good-day" ||
         { nh_error "Could not write to $NH_STATE"; return 3; }
+    ! grep -q '^access_point.no reply' "$NH_TMP/facts" ||
+        nh_note "[the access point, $NH_ACCESS_POINT, did not reply. If the address is wrong: nethelp set access-point IP, then save again]"
     nh_note 'Saved. In an outage, nethelp 34 shows what is different. Save again after you change your setup.'
 }
 nh_update() {

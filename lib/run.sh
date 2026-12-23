@@ -31,15 +31,23 @@ nh_filter() {
 }
 # Run a command for at most SECONDS. Stock OpenWrt has no timeout command, and an
 # upgrade can remove an added one, so the limit must not depend on it.
+# A fast command can finish before the guard listens and has its timer. A signal
+# sent then is lost, or leaves the timer behind.
+nh_stop_guard() {
+    while [ ! -f "$NH_TMP/guarded" ] && kill -0 "$NH_GUARD" 2>/dev/null; do :; done
+    kill -TERM "$NH_GUARD" 2>/dev/null
+}
 nh_bounded() {
     limit=$1 out=$2; shift 2
     rm -f "$NH_TMP/expired" "$NH_TMP/guarded"
     "$@" > "$out" 2>&1 < /dev/null &
     NH_CHILD=$!
     (
+        # Timer before trap: a process started under a trap can lose a signal.
+        sleep "$limit" &
         trap 'kill "$!"; exit 0' TERM
         : > "$NH_TMP/guarded"
-        sleep "$limit" & wait "$!"
+        wait "$!"
         : > "$NH_TMP/expired"
         kill -TERM "$NH_CHILD"
         sleep 2 & wait "$!"
@@ -49,17 +57,17 @@ nh_bounded() {
     wait "$NH_CHILD" 2>/dev/null; NH_RC=$?
     NH_CHILD=
     [ ! -f "$NH_TMP/expired" ] || NH_RC=124
-    # A fast command can finish before the guard listens. A signal sent then is
-    # lost, and the guard would hold everything up for the whole time limit.
-    while [ ! -f "$NH_TMP/guarded" ] && kill -0 "$NH_GUARD" 2>/dev/null; do :; done
-    kill -TERM "$NH_GUARD" 2>/dev/null; wait "$NH_GUARD" 2>/dev/null
+    nh_stop_guard; wait "$NH_GUARD" 2>/dev/null
     NH_GUARD=
     return "$NH_RC"
 }
 nh_cancel() {
     trap '' INT TERM HUP
+    [ -z "$NH_GUARD" ] || nh_stop_guard
     # A signal can arrive before NH_CHILD is set; $! already names the new process.
-    for pid in $! $NH_CHILD; do kill -TERM "$pid" 2>/dev/null; done
+    # KILL, because a command that is just starting can lose a TERM. All only read.
+    # The guard stops its own timer, so it must not be killed.
+    for pid in $! $NH_CHILD; do [ "$pid" = "$NH_GUARD" ] || kill -KILL "$pid" 2>/dev/null; done
     wait 2>/dev/null
     nh_note '[cancelled; any saved report is partial]'
     exit 130
@@ -118,6 +126,15 @@ nh_quiet() { NH_QUIET=1; nh_capture "$@"; NH_QUIET=0; return "$NH_CAPTURE_RC"; }
 nh_optional() {
     if [ "$NH_PLAN" = 1 ] || command -v "$1" >/dev/null 2>&1; then nh_cmd "$@"; else nh_note "[optional command unavailable: $1]"; fi
 }
+# Without a clock battery, a router logs false dates until it reaches a time server.
+nh_false_dates() {
+    read -r up ignored < /proc/uptime
+    boot=$(($(date +%s) - ${up%%.*}))
+    first=$(head -n 1 "$NH_TMP/matches" | cut -c 1-24)
+    first=$(date -D '%a %b %d %H:%M:%S %Y' -d "$first" +%s 2>/dev/null) || return 0
+    [ "$first" -ge $((boot - 60)) ] ||
+        nh_note "[the router started at $(date -d "@$boot" '+%a %b %d %H:%M %Y'). Lines above dated earlier have a wrong date, written before its clock was set, unless this router keeps old logs in a file]"
+}
 nh_log_match() {
     source=$1 pattern=$2
     nh_print_command "$source"
@@ -128,7 +145,7 @@ nh_log_match() {
     printf '$ grep -Ei '; nh_quote "$pattern"; printf ' < retained-log\n'
     grep -Ei "$pattern" "$NH_TMP/log" > "$NH_TMP/matches"; rc=$?
     case "$rc" in
-        0) nh_filter < "$NH_TMP/matches";;
+        0) nh_filter < "$NH_TMP/matches"; [ "$source" != logread ] || nh_false_dates;;
         1) nh_note 'No matching event found in the retained log; this does not prove it never happened.';;
         *) nh_note "[log filter failed: exit=$rc]"; NH_BROKEN=1;;
     esac

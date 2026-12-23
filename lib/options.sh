@@ -14,6 +14,14 @@ nh_value() {
     key=$1 value=$2
     case "$value" in ''|*[!a-zA-Z0-9_./:@%+=,-]*|-*) nh_error "Invalid value for $key"; return 2;; esac
     case "$key" in
+        # Names would need DNS, which is often what is broken.
+        target|client|access-point|connect-ip)
+            case "$value" in
+                *[!0-9a-fA-F.:]*) ;;
+                *[0-9].*[0-9].*[0-9].*[0-9]|*:*:*) false;;
+            esac && { nh_error "$key must be an IP address, for example 192.0.2.2, not: $value"; return 2; };;
+    esac
+    case "$key" in
         wan) NH_WAN=$value;; lan) NH_LAN=$value;; interface) NH_INTERFACE=$value;; physical) NH_PHYSICAL=$value;;
         family) NH_FAMILY=$value;; target) NH_TARGET=$value;; protocol) NH_PROTOCOL=$value;; port) NH_PORT=$value;;
         resolver) NH_RESOLVER=$value;; dns-port) NH_DNS_PORT=$value;;
@@ -34,8 +42,14 @@ nh_load_config() {
     fi
     while IFS= read -r line || [ -n "$line" ]; do
         line=$(printf '%s' "$line" | tr -d '\r')
-        case "$line" in ''|\#*) continue;; *=*) ;; *) nh_error 'Expected key=value in configuration'; return 2;; esac
-        nh_value "${line%%=*}" "${line#*=}" || return 2
+        case "$line" in ''|\#*|"${NH_REPLACING:-#}="*) continue;; esac
+        case "$line" in
+            *=*) nh_value "${line%%=*}" "${line#*=}";;
+            *) nh_error "Expected key=value in configuration, not: $line"; false;;
+        esac && continue
+        # A bad saved line must not block every check during an outage.
+        [ "$NH_CONFIG_EXPLICIT" = 0 ] || return 2
+        nh_error "Skipped that line of $NH_CONFIG. Fix it with: nethelp set OPTION VALUE"
     done < "$NH_CONFIG"
 }
 nh_range() {
@@ -62,6 +76,7 @@ nh_validate_options() {
 # nethelp set KEY VALUE: remember an option in the configuration file.
 nh_set() {
     [ "$#" = 2 ] || { nh_error 'Use: nethelp set OPTION VALUE, for example: nethelp set access-point 192.0.2.2'; return 2; }
+    NH_REPLACING=${1#--}
     nh_load_config && nh_value "${1#--}" "$2" && nh_validate_options || return 2
     { [ ! -f "$NH_CONFIG" ] || grep -v "^${1#--}=" "$NH_CONFIG"; printf '%s=%s\n' "${1#--}" "$2"; } > "$NH_CONFIG.new" &&
         mv "$NH_CONFIG.new" "$NH_CONFIG" || { nh_error "Could not write $NH_CONFIG"; return 3; }

@@ -264,6 +264,25 @@ nh_cmd cat "$3"
                 self.assertEqual(run('set', *bad, env=env).returncode, 2, bad)
             self.assertEqual(conf.read_text(), '# mine\ncount=4\n')
 
+    def test_a_word_is_not_an_address_and_a_bad_saved_line_blocks_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            conf = Path(d) / 'nethelp.conf'
+            env = dict(os.environ, NETHELP_CONFIG=str(conf))
+            for value in ('ADDRESS', 'decade', 'router.example', '12'):
+                r = run('set', 'access-point', value, env=env)
+                self.assertEqual(r.returncode, 2, value)
+                self.assertIn('must be an IP address', r.stderr)
+                self.assertFalse(conf.exists())
+            conf.write_text('access-point=ADDRESS\ncount=2\n')
+            r = run('--commands', '7', env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('-c 2', r.stdout)
+            self.assertIn('Skipped that line', r.stderr)
+            for value in ('192.0.2.2', '2001:db8::2'):
+                r = run('set', 'access-point', value, env=env)
+                self.assertEqual((r.returncode, r.stderr), (0, ''))
+                self.assertEqual(conf.read_text(), f'count=2\naccess-point={value}\n')
+
     def test_update_installs_the_download_and_keeps_the_old_version_on_failure(self):
         with tempfile.TemporaryDirectory() as d:
             source = Path(d) / 'nethelp-main'

@@ -41,7 +41,7 @@ def run_case(case):
     return {name: (int(code), text) for name, text, code in found}
 
 @unittest.skipUnless(READY.exists(), 'run "sh tests/openwrt/box.sh prepare" first')
-class OpenWrtTests(unittest.TestCase):
+class NetworkTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         with ThreadPoolExecutor(len(CASES)) as pool:
@@ -107,6 +107,9 @@ class OpenWrtTests(unittest.TestCase):
         self.check('no-access-point', 'wifi', '100% packet loss', 'lan_port=lan1 down', code=None)
         self.check('no-access-point', '34', r'access_point +no reply +answers +DIFFERENT', r'ping_internet_ms +[\d.]+ +[\d.]+ *\n')
 
+@unittest.skipUnless(READY.exists(), 'run "sh tests/openwrt/box.sh prepare" first')
+class ProgramTests(unittest.TestCase):
+    """Each test has its own copy; run this class beside NetworkTests to save time."""
     def test_real_upgrade_keeps_the_program_settings_and_saved_facts(self):
         subprocess.run(['sh', str(BOX), 'run', f'{RUN.name}/before', 'sh', '-c',
                         'mkdir -p /tmp/run /tmp/lock; sh /src/install.sh && nethelp set days 7 && mkdir -p /etc/nethelp && '
@@ -118,6 +121,18 @@ class OpenWrtTests(unittest.TestCase):
         self.assertIn('What it checks', r.stdout, r.stderr)
         self.assertTrue(r.stdout.endswith('days=7\nx\n'), r.stdout)
 
+    def test_log_lines_with_false_dates_are_marked(self):
+        script = """mkdir -p /tmp/bin /tmp/run /tmp/lock; now=$(date '+%a %b %e %H:%M:%S %Y'); sh /src/install.sh >/dev/null
+            log() { printf '#!/bin/sh\\necho "%s daemon.notice netifd: Interface wan is now up"\\n' "$1" > /tmp/bin/logread; chmod +x /tmp/bin/logread; }
+            export PATH=/tmp/bin:$PATH
+            log 'Sun Nov  3 22:13:21 2024'; nethelp 22; echo =====; log "$now"; nethelp 22"""
+        r = subprocess.run(['sh', str(BOX), 'run', f'{RUN.name}/dates', 'sh', '-c', script], text=True, capture_output=True, timeout=60)
+        false, true = r.stdout.split('=====')
+        self.assertIn('Nov  3 22:13:21 2024', false)
+        self.assertRegex(false, r'the router started at \w{3} \w{3} \d\d \d\d:\d\d \d{4}')
+        self.assertIn('is now up', true)
+        self.assertNotIn('the router started', true)
+
     def test_fast_commands_never_lose_their_answer(self):
         # Once, about one answer in nine was dropped as "timed out" on a busy machine.
         script = """echo '{"a":"yes"}' > /tmp/a.json; . ${RUNNER:-/src/lib/run.sh}
@@ -125,9 +140,9 @@ class OpenWrtTests(unittest.TestCase):
                 trap nh_cancel INT TERM HUP
                 while [ $n -lt 250 ]; do n=$((n+1)); nh_quiet jsonfilter -i /tmp/a.json -e @.a; [ "$NH_DATA" != yes ] || good=$((good+1)); done
                 echo "good=$good"; }
-            for w in 1 2 3 4 5 6 7 8; do work $w & done; wait"""
+            for w in 1 2 3 4 5 6 7 8; do work $w & done; wait; echo "timers=$(pgrep sleep | wc -l)" """
         r = subprocess.run(['sh', str(BOX), 'run', f'{RUN.name}/fast', 'sh', '-c', script], text=True, capture_output=True, timeout=60)
-        self.assertEqual(r.stdout.split(), ['good=250'] * 8, r.stderr)
+        self.assertEqual(r.stdout.split(), ['good=250'] * 8 + ['timers=0'], r.stderr)
 
     def test_copy_and_ctrl_c_in_a_login_shell(self):
         pid, fd = pty.fork()
